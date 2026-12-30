@@ -352,7 +352,9 @@ sudo bash /home/datarec/Data-Recoder-angel/install.sh install angel
 - Installer मना करता है अगर उसी address और port पर कोई दूसरा recorder पहले से install हो।
 - दूसरी clone का चलता recorder install नहीं रोकता; केवल उसी clone का recorder रोकता है।
 - दोनों EOD services अपनी-अपनी `data/eod.db` भरती हैं (NSE से एक ही files दो बार आती हैं, जो छोटी हैं)।
-- RAM: दोनों recorders साथ में लगभग 2 GB server पर चलते हैं; `free -h` से देखते रहें।
+- पहले server (2 GB RAM, 2026-12-30) पर नापा: दोनों recorders और APIs मिलाकर लगभग 0.8 GB RAM। SQLite लगभग Kotak 9 MB
+  और Angel 2 MB प्रति मिनट बढ़ती है, यानी पूरे दिन में करीब 4 GB। Archive 5 दिन की SQLite रखता है, इसलिए disk पर कम से कम
+  25 GB खाली जगह रखें, और Parquet files नियमित रूप से consumer server पर ले जाएँ।
 
 ### Consumer server के लिए WireGuard
 
