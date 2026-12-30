@@ -6436,3 +6436,47 @@ def test_kotak_and_angel_record_extra_symbols(monkeypatch):
             mod.symbol_maps(None)
     assert seen["kotak_recorder"] == ["FORCEMOT", "NIFTYBEES"] == seen["angel_recorder"]
     assert seen["k_syms"] == ["FORCEMOT", "NIFTYBEES", "SBIN"] == seen["a_syms"]
+
+
+def test_monitor_report_health_delay_and_pressure(tmp_path):
+    import monitor
+
+    t0 = dt.datetime(2026, 12, 30, 11, 0, tzinfo=monitor.IST).timestamp()
+
+    def session(src, delay):
+        rec = tmp_path / src / "full_depth_data" / src / "recordings"
+        rec.mkdir(parents=True)
+        conn = sqlite3.connect(rec / f"{src}_full_2026-12-30.db")
+        conn.executescript(data_server.SCHEMA_SQL)
+        eid = 0
+        for i in range(600):  # one packet a second per symbol for 10 minutes
+            for sym in ("WELCORP", "SBIN"):
+                eid += 1
+                conn.execute("INSERT INTO ticks VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                             (eid, t0 + i + delay, "CASH", sym, 2366.0, 1000 * (i + 1), 0, 2365.9, 2366.1, 0, 2353.0, 2391.9, 2351.8, 5))
+        conn.execute("INSERT INTO depth5(event_id,receive_ts,segment,symbol,levels_received,nonzero_bid_levels,"
+                     "nonzero_ask_levels,total_buy_qty,total_sell_qty,book_valid) VALUES(?,?,?,?,5,5,5,30541,79450,1)",
+                     (eid, t0 + 599, "CASH", "WELCORP"))
+        for m in range(10):
+            conn.execute("INSERT INTO depth_summary_1m(minute_ts,segment,symbol,first_event_id,last_event_id,packet_count,"
+                         "depth_packet_count,invalid_book_count,observed_seconds,open,close,volume_delta,bid_value_top5_time_avg,"
+                         "ask_value_top5_time_avg,book_imbalance_time_avg,bid_update_count,ask_update_count,"
+                         "bid_cancel_candidate_count,ask_cancel_candidate_count,estimated_buy_aggressor_volume,"
+                         "estimated_sell_aggressor_volume,bid_refill_candidate_count,ask_refill_candidate_count,"
+                         "liquidity_collapse_count,missing_data_flag) VALUES(?,?,?,1,2,60,60,0,60,2366.1,2366.0,9000,"
+                         "180000,1410000,-0.1,1,1,2,3,8600,400,0,0,0,0)", (int(t0) + 60 * m, "CASH", "WELCORP"))
+        conn.execute("INSERT INTO summary_publication VALUES(1, ?)", (int(t0) + 60 * 9,))  # minute 9 still open
+        conn.execute("INSERT INTO feed_events(ts,event_type,gap_sec) VALUES(?, 'RESTART_GAP', 10)", (t0 + 100,))
+        conn.commit()
+        conn.close()
+        return tmp_path / src
+
+    k, a = session("kotak", 0), session("angel", 45)
+    text = monitor.report([k, a], ["WELCORP", "FORCEMOT"], 15, now=t0 + 660)
+    assert "kotak: 2 packets/s" in text and "heard 2/2" in text and "'RESTART_GAP': 1" in text
+    assert "delay of angel behind kotak: +45s" in text
+    assert "kotak 11:00-11:08 (9 min)" in text  # the open minute 11:09 is not used
+    assert "buyers 77,400 vs sellers 3,600 = buyer 96%" in text
+    assert "buying absorbed: price did not rise" in text and "whole book 2.6x more sell qty" in text
+    assert "kotak: not recorded" in text  # FORCEMOT
+    assert "trading days" in text

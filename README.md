@@ -185,6 +185,7 @@ history_common.py    broker-independent historical downloader (resume, rate limi
 upstox_history.py    Upstox module for history_common (public daily + intraday candles)
 angelone_history.py  Angel One module for history_common
 install.sh           systemd install, status, uninstall
+monitor.py           read-only health and Level 2 pressure report for the recorders on one server
 test_platform.py     offline test suite
 ```
 
@@ -340,6 +341,24 @@ Installer Telegram units हमेशा बनाता है। Token न ह
 हैं, और जिनका stock future है उसका future भी। गलत नाम (जैसे space वाला) हो तो recorder start नहीं होता। दिन के बीच
 जोड़ें तो recorder restart करें (`sudo systemctl restart data-recorder-kotak-recorder`): उस दिन का cached scrip map नए
 symbol के बिना हो तो वह दोबारा download होता है। Restart का gap `feed_events` में दर्ज होता है।
+
+### Monitor: health और Level 2 pressure
+
+`monitor.py` केवल पढ़ता है (read-only SQLite), इसलिए recorder को कभी नहीं रोकता:
+
+```bash
+venv/bin/python monitor.py report --base /home/datarec/Data-Recoder-kotak --base /home/datarec/Data-Recoder-angel \
+  --symbols APARINDS,FORCEMOT,WELCORP --minutes 15
+```
+
+- **Health:** packets प्रति second, पिछले 5 मिनट में कितने instruments सुने, आखिरी tick कितने seconds पहले, feed events
+  (disconnect, restart, warning, error), missing-data minutes और invalid books का हिस्सा।
+- **दूसरे source की देरी:** एक जितना cumulative volume पहले source के मुकाबले कितने seconds बाद पहुँचा।
+- **Disk:** खाली जगह, और आज की रफ़्तार से वह कितने trading days चलेगी।
+- **हर symbol (cash, आखिरी `--minutes`):** buyer और seller aggressor volume का अनुमान, top-5 bid और ask value, cancels,
+  liquidity collapses, पूरी book की buy और sell quantity, और एक line का नतीजा (जैसे "buying absorbed: price did not
+  rise")। केवल बंद minutes गिने जाते हैं।
+- `--out FILE` report को file में जोड़ता है; `--telegram` उसे Telegram पर भी भेजता है (token हो तो)।
 
 ### एक server पर दो brokers
 
