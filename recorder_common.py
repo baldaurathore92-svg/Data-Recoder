@@ -222,6 +222,31 @@ def load_nifty200_symbols(cache_path: str | os.PathLike | None = None) -> list[s
         return sorted({r["Symbol"] for r in read_csv(f.read()) if r.get("Symbol")})
 
 
+EXTRA_SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9&-]{0,19}$")
+
+
+def extra_symbols() -> list[str]:
+    """NSE symbols from EXTRA_SYMBOLS (comma separated, e.g. FORCEMOT,NIFTYBEES) recorded besides Nifty 200.
+
+    Names are upper-cased and de-duplicated; a name that cannot be an NSE symbol stops the start, so a
+    typo such as "FORCE MOT" is not silently ignored.
+    """
+    out = set()
+    for part in os.getenv("EXTRA_SYMBOLS", "").split(","):
+        sym = part.strip().strip("\"'").upper()
+        if not sym:
+            continue
+        if not EXTRA_SYMBOL_RE.match(sym):
+            raise ValueError(f"EXTRA_SYMBOLS: {sym!r} is not an NSE symbol")
+        out.add(sym)
+    return sorted(out)
+
+
+def recording_symbols(cache_path: str | os.PathLike | None = None) -> list[str]:
+    """Nifty 200 plus EXTRA_SYMBOLS: the cash symbols (and their stock futures, if any) to record."""
+    return sorted(set(load_nifty200_symbols(cache_path)) | set(extra_symbols()))
+
+
 def weekdays_left(today: dt.date, expiry: dt.date) -> int:
     """Number of weekdays after `today`, up to and including `expiry`."""
     return sum(1 for i in range(1, (expiry - today).days + 1) if (today + dt.timedelta(days=i)).weekday() < 5)
@@ -316,12 +341,20 @@ def build_maps(rows) -> tuple[dict, dict]:
     return token_to_info, symbol_to_tokens
 
 
-def load_symbol_maps(cache_path, fetch_rows: Callable[[dt.date], list]) -> tuple[dict, dict]:
-    """(token_to_info, symbol_to_tokens) for today, from the scrip cache or `fetch_rows(today)`."""
+def load_symbol_maps(cache_path, fetch_rows: Callable[[dt.date], list], must_have=()) -> tuple[dict, dict]:
+    """(token_to_info, symbol_to_tokens) for today, from the scrip cache or `fetch_rows(today)`.
+
+    A cached map that lacks a cash symbol of `must_have` (EXTRA_SYMBOLS added during the day) is
+    fetched again, so a restart picks up the new symbols.
+    """
     today = now().date()
     cache = ScripCache(cache_path)
     try:
         rows = cache.load(today.isoformat())
+        lacking = sorted(set(must_have) - {r[2] for r in rows if r[1] == "CASH"}) if rows else []
+        if lacking:
+            print(f"[SCRIP] Cached scrip map for {today} lacks {lacking}; fetching it again")
+            rows = []
         if rows:
             print(f"[SCRIP] Using cached scrip map for {today} ({len(rows)} tokens)")
         else:
