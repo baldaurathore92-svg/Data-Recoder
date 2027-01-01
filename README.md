@@ -263,6 +263,21 @@ Angel SmartAPI SDK की दो असुरक्षित defaults यहा�
 - SDK failed requests पर PIN, TOTP और API key अपनी log file में लिखता है। Recorder हर SDK object बनने के बाद वह file
   handler हटाता है और SDK logging `CRITICAL` पर रखता है।
 
+### Upstox, Zerodha और ICICI servers
+
+हर broker अपने server या clone पर, Kotak की तरह: `sudo bash install.sh install upstox|zerodha|icici`। List वही है
+(Nifty 200 + `EXTRA_SYMBOLS`, हर symbol का future, `INDEX_FUTURES`, NIFTY 50 index)। कोई नया package नहीं: feeds
+`websocket-client` और `requests` से पढ़े जाते हैं (`ws_feed.py`)।
+
+| Broker | `.env` | Login | Feed | सीमाएँ और कमी |
+|---|---|---|---|---|
+| Upstox (`upstox_recorder.py`) | `UPSTOX_ACCESS_TOKEN` (Analytics Token, 1 साल) | नहीं | V3 Protobuf, `full` mode, 5 levels | 2000 keys full mode में; depth में order count नहीं (0) |
+| Zerodha (`zerodha_recorder.py`) | `ZERODHA_API_KEY`, `ZERODHA_API_SECRET` | रोज़: `venv/bin/python zerodha_recorder.py login` → URL खोलें → `login '<redirect URL>'` | Kite binary, `full` mode, 5 levels | ₹500/महीना Kite Connect; 3000 tokens; OI 32-bit (4.29 अरब से ऊपर wrap) |
+| ICICI (`icici_recorder.py`) | `ICICI_API_KEY`, `ICICI_API_SECRET` | रोज़: `venv/bin/python icici_recorder.py login` → URL खोलें → `login '<redirect URL>'` | Breeze Socket.IO: quote `4.1!token` + depth `4.2!token` | index नहीं (Breeze master में NIFTY 50 का token नहीं); एक socket पर कितने token, documented नहीं |
+
+Zerodha और ICICI का session `data/zerodha_session.json` / `data/icici_session.json` में रहता है और सिर्फ़ उसी दिन
+चलता है। उस दिन का session न हो तो recorder exit 78 देता है (अपने-आप restart नहीं) और login command बताता है।
+
 ### OpenAlgo server
 
 OpenAlgo में broker configure और login करने के बाद:
