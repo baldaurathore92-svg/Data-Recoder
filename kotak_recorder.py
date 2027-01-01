@@ -36,6 +36,7 @@ from recorder_common import (  # noqa: E402
     generate_safe_totp,
     instrument_rows,
     extra_symbols,
+    index_futures,
     load_symbol_maps,
     recording_symbols,
     login,
@@ -132,8 +133,13 @@ def _expiry(row) -> dt.date | None:
 
 
 def _fetch_rows(client, symbols, today: dt.date) -> list[tuple]:
-    """(token, segment, symbol, expiry) rows: the index, NSE cash and one stock future per symbol."""
+    """(token, segment, symbol, expiry) rows: the index, NSE cash and one stock future per symbol.
+
+    Index futures named in INDEX_FUTURES (NIFTY, BANKNIFTY ...) are added in the FUT segment under the
+    index name; they have no cash row. The NIFTY 50 index itself stays the only INDEX row.
+    """
     want = set(symbols)
+    idx_want = set(index_futures())
     cash = {
         r["pSymbolName"]: r["pSymbol"]
         for r in _fetch_segment(client, "nse_cm")
@@ -143,7 +149,9 @@ def _fetch_rows(client, symbols, today: dt.date) -> list[tuple]:
     def futures():
         by_sym: dict = {}
         for r in _fetch_segment(client, "nse_fo"):
-            if r.get("pInstType") == "FUTSTK" and r.get("pSymbolName") in want and r.get("pSymbol"):
+            kind, name = r.get("pInstType"), r.get("pSymbolName")
+            wanted = (kind == "FUTSTK" and name in want) or (kind == "FUTIDX" and name in idx_want)
+            if wanted and r.get("pSymbol"):
                 exp = _expiry(r)
                 if exp:
                     by_sym.setdefault(r["pSymbolName"], []).append((exp, r["pSymbol"]))

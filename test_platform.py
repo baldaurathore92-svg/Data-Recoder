@@ -6604,3 +6604,44 @@ def test_history_kotak_full_run_stays_inside_five_years_and_30_day_windows(kotak
     assert c.execute("SELECT COUNT(*) FROM candles WHERE timeframe='1m' AND oi<>0").fetchone()[0] == 0
     calls = len(state["calls"])
     assert kh.main(args) == 0 and len(state["calls"]) == calls  # synced: nothing asked again
+
+
+# --- Index futures (INDEX_FUTURES) ---
+
+
+def test_index_futures_setting_accepts_only_nse_index_futures(monkeypatch):
+    monkeypatch.setenv("INDEX_FUTURES", " nifty, BANKNIFTY ,,nifty")
+    assert recorder_common.index_futures() == ["BANKNIFTY", "NIFTY"]
+    monkeypatch.setenv("INDEX_FUTURES", "")
+    assert recorder_common.index_futures() == []
+    monkeypatch.setenv("INDEX_FUTURES", "NIFTY,SENSEX")
+    with pytest.raises(ValueError):
+        recorder_common.index_futures()
+
+
+def test_kotak_rows_add_index_futures_in_fut_segment_without_cash(monkeypatch):
+    import kotak_recorder
+
+    today = dt.date(2026, 12, 31)
+    jan, feb = dt.datetime(2027, 1, 25, 15, 30, tzinfo=recorder_common.IST), dt.datetime(2027, 2, 23, 15, 30, tzinfo=recorder_common.IST)
+    rows = {
+        "nse_cm": [{"pSymbolName": "SBIN", "pSymbol": "3045", "pGroup": "EQ"}],
+        "nse_fo": [
+            {"pSymbolName": "SBIN", "pSymbol": "50001", "pInstType": "FUTSTK", "lExpiryDate": str(int(jan.timestamp()))},
+            {"pSymbolName": "NIFTY", "pSymbol": "60001", "pInstType": "FUTIDX", "lExpiryDate": str(int(jan.timestamp()))},
+            {"pSymbolName": "NIFTY", "pSymbol": "60002", "pInstType": "FUTIDX", "lExpiryDate": str(int(feb.timestamp()))},
+            {"pSymbolName": "BANKNIFTY", "pSymbol": "60003", "pInstType": "FUTIDX", "lExpiryDate": str(int(jan.timestamp()))},
+            {"pSymbolName": "NIFTY", "pSymbol": "70001", "pInstType": "OPTIDX", "lExpiryDate": str(int(jan.timestamp()))},
+        ],
+    }
+    monkeypatch.setattr(kotak_recorder, "_fetch_segment", lambda client, seg: rows[seg])
+    monkeypatch.setenv("INDEX_FUTURES", "NIFTY")
+    out = kotak_recorder._fetch_rows(None, ["SBIN"], today)
+    fut = {(r[2], r[0], r[3]) for r in out if r[1] == "FUT"}
+    assert fut == {("SBIN", "50001", "2027-01-25"), ("NIFTY", "60001", "2027-01-25")}  # nearest expiry, no BANKNIFTY
+    assert [r for r in out if r[1] == "INDEX"] == [("Nifty 50", "INDEX", "NIFTY 50", "")]
+    assert not any(r[1] == "CASH" and r[2] == "NIFTY" for r in out)
+    token_to_info, symbol_to_tokens = recorder_common.build_maps(out)
+    assert symbol_to_tokens["NIFTY"] == {"cash": None, "fut": "nse_fo:60001"}
+    monkeypatch.delenv("INDEX_FUTURES")
+    assert not any(r[2] == "NIFTY" and r[1] == "FUT" for r in kotak_recorder._fetch_rows(None, ["SBIN"], today))
