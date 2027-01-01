@@ -419,7 +419,8 @@ Boot पर WireGuard interface देर से आए तो API service ह�
 | `DEPTH_QUEUE_MAX` | `200000` | Event queue की क्षमता; भरने पर service fail होती है |
 | `DEPTH_CONNECT_MAX_ATTEMPTS` | `10` | Kotak/Angel connect और reconnect attempts |
 | `KOTAK_FUT_DEPTH` | `1` | `1` पर Kotak futures की depth भी subscribe होती है |
-| `INDEX_FUTURES` | खाली | Kotak: इन index futures का सबसे नज़दीकी contract `FUT` segment में index के नाम से (जैसे `NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,NIFTYNXT50`)। इनकी कोई `CASH` row नहीं होती; `INDEX` segment में सिर्फ़ NIFTY 50 रहता है |
+| `INDEX_FUTURES` | खाली | Kotak और Angel One: इन index futures का सबसे नज़दीकी contract `FUT` segment में index के नाम से (जैसे `NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,NIFTYNXT50`)। इनकी कोई `CASH` row नहीं होती; `INDEX` segment में सिर्फ़ NIFTY 50 रहता है |
+| `ANGEL_SCRIP_MAX_AGE_DAYS` | `7` | Angel One scrip master download fail हो तो `data/angel_scrip_master.json.gz` (पिछले सफल download की NSE/NFO rows) इतने दिन तक इस्तेमाल होती है |
 | `OPENALGO_STALE_SEC` | `30` | OpenAlgo feed कितनी चुप्पी पर reconnect हो |
 | `OPENALGO_AUTH_TIMEOUT_SEC` | `20` | OpenAlgo authentication और subscription ack का इंतज़ार |
 | `OPENALGO_CONNECT_MAX_ATTEMPTS` | `10` | OpenAlgo connect attempts |

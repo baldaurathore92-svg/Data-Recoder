@@ -6645,3 +6645,41 @@ def test_kotak_rows_add_index_futures_in_fut_segment_without_cash(monkeypatch):
     assert symbol_to_tokens["NIFTY"] == {"cash": None, "fut": "nse_fo:60001"}
     monkeypatch.delenv("INDEX_FUTURES")
     assert not any(r[2] == "NIFTY" and r[1] == "FUT" for r in kotak_recorder._fetch_rows(None, ["SBIN"], today))
+
+
+def test_angel_rows_add_index_futures_and_fall_back_to_the_last_good_master(monkeypatch, tmp_path):
+    import angel_recorder
+
+    master = [
+        {"token": "3045", "symbol": "SBIN-EQ", "name": "SBIN", "exch_seg": "NSE", "instrumenttype": ""},
+        {"token": "3046", "symbol": "SBIN-BE", "name": "SBIN", "exch_seg": "NSE", "instrumenttype": ""},
+        {"token": "99926000", "symbol": "Nifty 50", "name": "NIFTY", "exch_seg": "NSE", "instrumenttype": "AMXIDX"},
+        {"token": "50001", "symbol": "SBIN27JAN27FUT", "name": "SBIN", "exch_seg": "NFO", "instrumenttype": "FUTSTK", "expiry": "25JAN2027"},
+        {"token": "60001", "symbol": "NIFTY27JAN27FUT", "name": "NIFTY", "exch_seg": "NFO", "instrumenttype": "FUTIDX", "expiry": "25JAN2027"},
+        {"token": "60002", "symbol": "NIFTY27FEB27FUT", "name": "NIFTY", "exch_seg": "NFO", "instrumenttype": "FUTIDX", "expiry": "23FEB2027"},
+        {"token": "70001", "symbol": "NIFTY27JAN2725000CE", "name": "NIFTY", "exch_seg": "NFO", "instrumenttype": "OPTIDX", "expiry": "25JAN2027"},
+        {"token": "80001", "symbol": "SBIN", "name": "SBIN", "exch_seg": "BSE", "instrumenttype": ""},
+    ]
+    copy = tmp_path / "angel_scrip_master.json.gz"
+    monkeypatch.setattr(angel_recorder, "SCRIP_FALLBACK", copy)
+    monkeypatch.setattr(angel_recorder, "_fetch_scrips", lambda: master)
+    monkeypatch.setenv("INDEX_FUTURES", "NIFTY")
+    today = dt.date(2026, 12, 31)
+    rows = angel_recorder._fetch_rows(["SBIN"], today)
+    assert {(r[2], r[0], r[3]) for r in rows if r[1] == "FUT"} == {("SBIN", "50001", "2027-01-25"), ("NIFTY", "60001", "2027-01-25")}
+    assert ("3045", "CASH", "SBIN", "") in rows
+    kept = {r["token"] for r in json.loads(gzip.decompress(copy.read_bytes()))}
+    assert kept == {"3045", "99926000", "50001", "60001", "60002"}  # options, BE and BSE rows are not kept
+
+    def blocked():
+        raise ConnectionError("403 Forbidden")
+
+    monkeypatch.setattr(angel_recorder, "_fetch_scrips", blocked)
+    assert angel_recorder._fetch_rows(["SBIN"], today) == rows  # the copy gives the same tokens
+    old = time.time() - 8 * 86400
+    os.utime(copy, (old, old))
+    with pytest.raises(RuntimeError, match="days old"):
+        angel_recorder._fetch_rows(["SBIN"], today)
+    copy.unlink()
+    with pytest.raises(RuntimeError, match="no copy"):
+        angel_recorder._fetch_rows(["SBIN"], today)
