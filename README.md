@@ -176,6 +176,8 @@ requirements.txt     hash-locked dependency tree
 recorder_common.py   recorders का साझा हिस्सा: settings, login safety, symbol list, feed base class, run loop
 kotak_recorder.py    Kotak Neo: login, scrip master, socket और packet parsing
 kotak_preopen.py     Kotak pre-open (09:00-09:15) अलग file में, अपने login से
+icici_preopen.py     ICICI Breeze pre-open, उसी तरह (दिन का Breeze session)
+preopen_common.py    pre-open recorders का साझा हिस्सा: tables, window, writer
 recording_check.py   recordings की जाँच: volume बनाम bhavcopy, gaps, tick size, 52-week high/low (read-only)
 macro_events.csv     RBI MPC, Union Budget, FOMC, US/India CPI, India GDP की तारीख़ें (IST), official source के साथ
 angel_recorder.py    Angel One: login, scrip master, socket और packet parsing
@@ -578,7 +580,7 @@ Consumer server पर एक source का EOD primary और दूसरे �
 mospi.gov.in, indiabudget.gov.in) से हैं, और 2027 की सिर्फ़ वे जो छप चुकी हैं। FOMC 14:00 US Eastern पर है, इसलिए IST में रात
 23:30 या अगले दिन 00:30। हर साल RBI, Fed, BLS और MoSPI का नया calendar आने पर rows जोड़ें।
 
-## Kotak pre-open (09:00-09:15)
+## Pre-open (09:00-09:15): Kotak और ICICI
 
 `kotak_recorder.py` 09:15 से पहले के packets नहीं रखता (उनमें पिछले दिन का cumulative volume होता है)। `kotak_preopen.py`
 उन्हें अलग file `full_depth_data/kotak/preopen/kotak_preopen_YYYY-MM-DD.db` में रखता है: अपने Kotak login से (Neo दोनों
@@ -592,6 +594,13 @@ sessions साथ रखता है), recorder की किसी file य�
 | `events` | connect, disconnect, reconnect |
 
 Settings: `PREOPEN_START` (`08:59`), `PREOPEN_ORDER_ENTRY_END` (`09:08`), `PREOPEN_END` (`09:15`), `PREOPEN_MAX_ROWS` (`400000`).
+
+ICICI के लिए `icici_preopen.py` यही करता है: file `full_depth_data/icici/preopen/icici_preopen_YYYY-MM-DD.db`, timer
+`data-recorder-icici-preopen.timer` (08:55)। यह `icici_recorder.py login` से बना उसी दिन का session पढ़ता है, इसलिए login 08:55 से
+पहले करना ज़रूरी है; session न हो तो exit 78 (दोबारा कोशिश नहीं)। Breeze quote (`4.1`) और depth (`4.2`) अलग भेजता है, हर row में
+दोनों की आख़िरी values जुड़ी होती हैं। Breeze एक session के दो sockets साथ रखता है या नहीं, documented नहीं: पहली सुबह दोनों
+logs में बार-बार `[FEED]` reconnect दिखें, तो `systemctl disable --now data-recorder-icici-preopen.timer`।
+साझा हिस्सा (tables, window, writer): `preopen_common.py`।
 
 ## पुराना इतिहास: broker से historical candles
 
