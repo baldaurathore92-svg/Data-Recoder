@@ -192,7 +192,7 @@ def _strike(row) -> float | None:
 def reference_price(underlying: str, today: dt.date) -> float | None:
     """Last closing price of the index before `today`, from data/eod.db.
 
-    The index close of the option bhavcopy (fo_pcr, eod_extras.py) comes first, then the underlying of the
+    The index close of the option bhavcopy (fo_pcr, eod_loader.py extras) comes first, then the underlying of the
     futures bhavcopy, then the near future's close (a few tenths of a percent off, when NSE's file had no
     underlying price yet). Only the latest day is used; a table that does not exist is skipped.
     """

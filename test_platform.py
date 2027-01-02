@@ -7024,7 +7024,7 @@ def test_kotak_rows_add_india_vix_and_options_and_survive_an_option_failure(monk
     assert kotak_recorder.reference_price("NIFTY", today) is None
 
 
-# --- NSE EOD extras (eod_extras.py) ---
+# --- NSE EOD extras (eod_loader.sync_extras) ---
 
 
 class _FakeResponse:
@@ -7065,7 +7065,7 @@ def _extras_fixture(day="2027-01-01"):
     bhav = [_UDIFF_HEAD, f"{day},{day},FO,NSE,IDF,1,,NIFTY,,2027-01-25,2027-01-25,,,X,1,1,1,25300,1,1,25275.5,1,10,0,1,1,1,F1,75,,,,,"]
     for k in (25200, 25300, 25400):
         for typ in ("CE", "PE"):
-            from eod_extras import bs_price
+            from eod_loader import bs_price
 
             years = (dt.date(2027, 1, 5) - d).days / 365
             price = round(bs_price(25275.5, k, years, 0.11, 0.065, typ == "CE"), 2)
@@ -7095,10 +7095,8 @@ def _extras_fixture(day="2027-01-01"):
 
 
 def _extras_env(monkeypatch, tmp_path, files, fii=None):
-    import eod_extras
-
     monkeypatch.setattr(eod_loader, "DB", tmp_path / "eod.db")
-    monkeypatch.setattr(eod_extras.time, "sleep", lambda s: None)
+    monkeypatch.setattr(eod_loader.time, "sleep", lambda s: None)
     seen = []
 
     def fake_get(url):
@@ -7119,17 +7117,17 @@ def _extras_env(monkeypatch, tmp_path, files, fii=None):
                 return _FakeResponse(503)
             return _FakeResponse(200, b"", fii)
 
-    monkeypatch.setattr(eod_extras, "get", fake_get)
-    monkeypatch.setattr(eod_extras.requests, "Session", Session)
+    monkeypatch.setattr(eod_loader, "get", fake_get)
+    monkeypatch.setattr(eod_loader.requests, "Session", Session)
     conn = eod_loader.connect()
     conn.execute("INSERT INTO fo_sessions VALUES('2027-01-01',1,1,1,1)")
     conn.commit()
     conn.close()
-    return eod_extras, seen
+    return eod_loader, seen
 
 
 def test_implied_vol_recovers_the_black_scholes_volatility_and_rejects_impossible_prices():
-    from eod_extras import bs_price, implied_vol
+    from eod_loader import bs_price, implied_vol
 
     for call in (True, False):
         for k in (24000, 25300, 26500):
@@ -7148,7 +7146,7 @@ def test_eod_extras_fill_every_table_and_are_idempotent(monkeypatch, tmp_path):
            {"buyValue": "1312.25", "category": "FII/FPI", "date": "01-Jan-2027", "netValue": "-683.65", "sellValue": "1995.9"}]
     ex, seen = _extras_env(monkeypatch, tmp_path, files, fii)
     monkeypatch.setattr(ex, "OPTIONS", "all")
-    assert ex.run(5) == []
+    assert ex.sync_extras(5) == []
     c = sqlite3.connect(tmp_path / "eod.db")
     q = lambda sql: c.execute(sql).fetchall()
     assert q("SELECT * FROM fo_ban") == [("2027-01-04", "M&M"), ("2027-01-04", "SAIL")]
@@ -7167,7 +7165,7 @@ def test_eod_extras_fill_every_table_and_are_idempotent(monkeypatch, tmp_path):
     total = q("SELECT call_oi, put_oi, atm_strike FROM fo_pcr WHERE symbol='NIFTY' AND expiry=''")
     assert total == [(6000, 3000, 25300.0)]
     calls = len(seen)
-    assert ex.run(5) == []  # dated files are not asked again; latest-day files are re-read and replaced
+    assert ex.sync_extras(5) == []  # dated files are not asked again; latest-day files are re-read and replaced
     assert len(seen) == calls + 4 and q("SELECT COUNT(*) FROM deals") == [(2,)] and q("SELECT COUNT(*) FROM fo_options") == [(7,)]
     c.close()
 
@@ -7178,24 +7176,22 @@ def test_eod_extras_one_failure_never_stops_the_others_and_404_is_retried(monkey
     del files["combineoi_01012027.zip"]
     ex, seen = _extras_env(monkeypatch, tmp_path, files, fii=None)
     monkeypatch.setattr(ex, "OPTIONS", "index")
-    failures = ex.run(5)
+    failures = ex.sync_extras(5)
     assert [f.split(":")[0] for f in failures] == ["F&O ban", "FII/DII"]
     c = sqlite3.connect(tmp_path / "eod.db")
     assert c.execute("SELECT COUNT(*) FROM deals").fetchone() == (2,)
     assert c.execute("SELECT COUNT(*) FROM fo_options WHERE inst_type='STO'").fetchone() == (0,)
     assert c.execute("SELECT dataset FROM extras_sessions WHERE dataset LIKE 'fo_%' ORDER BY 1").fetchall() == [("fo_options",), ("fo_participant",)]
     files["combineoi_01012027.zip"] = _extras_fixture()["combineoi_01012027.zip"]
-    ex.run(5)
+    ex.sync_extras(5)
     assert c.execute("SELECT COUNT(*) FROM fo_mwpl").fetchone() == (2,)  # published later: filled on the next run
     c.close()
 
 
 def test_eod_loader_runs_extras_even_when_its_sync_fails(monkeypatch):
-    import eod_extras
-
     ran = []
     monkeypatch.setattr(eod_loader, "sync", lambda n: (_ for _ in ()).throw(RuntimeError("bhavcopy missing")))
-    monkeypatch.setattr(eod_extras, "run", lambda: ran.append(1) or ["x"])
+    monkeypatch.setattr(eod_loader, "sync_extras", lambda n=None: ran.append(1) or ["x"])
     monkeypatch.setattr(sys, "argv", ["eod_loader.py", "--no-calendar"])
     with pytest.raises(RuntimeError):
         eod_loader.main()
@@ -7215,12 +7211,12 @@ def test_option_day_without_underlying_prices_is_stored_and_asked_again(monkeypa
     files["BhavCopy_NSE_FO_0_0_0_20270101_F_0000.csv.zip"] = _zip_bytes("fo.csv", text)
     ex, seen = _extras_env(monkeypatch, tmp_path, files, fii=[])
     monkeypatch.setattr(ex, "OPTIONS", "all")
-    ex.run(5)
+    ex.sync_extras(5)
     c = sqlite3.connect(tmp_path / "eod.db")
     assert c.execute("SELECT COUNT(*), COUNT(iv) FROM fo_options").fetchone() == (7, 0)
     assert c.execute("SELECT COUNT(*) FROM extras_sessions WHERE dataset='fo_options'").fetchone() == (0,)
     files["BhavCopy_NSE_FO_0_0_0_20270101_F_0000.csv.zip"] = good
-    ex.run(5)
+    ex.sync_extras(5)
     assert c.execute("SELECT COUNT(*), COUNT(iv) FROM fo_options").fetchone() == (7, 6)
     assert c.execute("SELECT COUNT(*) FROM extras_sessions WHERE dataset='fo_options'").fetchone() == (1,)
     c.close()
@@ -7246,4 +7242,4 @@ def test_kotak_reference_price_prefers_the_newest_index_close(monkeypatch, tmp_p
     c.execute("DROP TABLE fo_pcr")
     c.commit()
     c.close()
-    assert kotak_recorder.reference_price("NIFTY", today) == 25388.3  # no eod_extras tables yet
+    assert kotak_recorder.reference_price("NIFTY", today) == 25388.3  # no extras tables yet
