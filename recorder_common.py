@@ -262,6 +262,52 @@ def index_futures() -> list[str]:
     return sorted(out)
 
 
+EXTRA_INDEX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 &-]{1,30}$")
+
+
+def extra_indices() -> list[str]:
+    """Index names from EXTRA_INDICES (comma separated, e.g. India VIX,Nifty Bank), recorded in the INDEX
+    segment besides NIFTY 50 (Kotak). Stored under the upper-case name, so "India VIX" is INDIA VIX."""
+    out = []
+    for part in os.getenv("EXTRA_INDICES", "").split(","):
+        name = " ".join(part.strip().strip("\"'").split())
+        if not name:
+            continue
+        if not EXTRA_INDEX_RE.match(name):
+            raise ValueError(f"EXTRA_INDICES: {name!r} is not an index name")
+        if name.upper() not in {x.upper() for x in out}:
+            out.append(name)
+    return out
+
+
+OPTION_UNDERLYINGS = ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50")
+
+
+def option_strikes() -> dict[str, int]:
+    """OPTION_STRIKES (e.g. NIFTY:5,BANKNIFTY:5): per index, how many strikes on each side of the money
+    to record, calls and puts of the nearest expiry. Empty (the default) records no options."""
+    out = {}
+    for part in os.getenv("OPTION_STRIKES", "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        name, _, n = part.partition(":")
+        name = name.strip().upper()
+        if name not in OPTION_UNDERLYINGS or not n.strip().isdigit() or not 0 <= int(n) <= 20:
+            raise ValueError(f"OPTION_STRIKES: {part!r} must look like NIFTY:5 (0-20 strikes, index options only)")
+        out[name] = int(n)
+    return out
+
+
+def atm_window(strikes, reference: float, n: int) -> list[float]:
+    """The strike closest to `reference` and `n` strikes on each side, from the listed `strikes`."""
+    ks = sorted(set(strikes))
+    if not ks:
+        return []
+    i = min(range(len(ks)), key=lambda j: (abs(ks[j] - reference), ks[j]))
+    return ks[max(0, i - n) : i + n + 1]
+
+
 def recording_symbols(cache_path: str | os.PathLike | None = None) -> list[str]:
     """Nifty 200 plus EXTRA_SYMBOLS: the cash symbols (and their stock futures, if any) to record."""
     return sorted(set(load_nifty200_symbols(cache_path)) | set(extra_symbols()))
@@ -345,7 +391,7 @@ def build_maps(rows) -> tuple[dict, dict]:
     """Key instruments by "exch_seg:token" and map each symbol to its cash and future keys."""
     token_to_info, symbol_to_tokens = {}, {}
     for tok, seg, sym, exp in rows:
-        exch = "nse_fo" if seg == "FUT" else "nse_cm"
+        exch = "nse_fo" if seg in ("FUT", "OPT") else "nse_cm"
         key = f"{exch}:{tok}"
         if key in token_to_info:
             continue
@@ -357,7 +403,7 @@ def build_maps(rows) -> tuple[dict, dict]:
             "expiry": exp or None,
         }
         entry = symbol_to_tokens.setdefault(sym, {"cash": None, "fut": None})
-        entry["fut" if seg == "FUT" else "cash"] = key
+        entry["fut" if seg in ("FUT", "OPT") else "cash"] = key
     return token_to_info, symbol_to_tokens
 
 
@@ -670,6 +716,7 @@ def _record(broker, source, get_client, symbol_maps, feed_class) -> None:
     segs = [x["segment"] for x in token_to_info.values()]
     print(
         f"{broker} login OK | CASH {segs.count('CASH')} FUT {segs.count('FUT')} INDEX {segs.count('INDEX')}"
+        + (f" OPT {segs.count('OPT')}" if 'OPT' in segs else "")
     )
     name = source.lower()
     rec = Path(os.getenv("RECORDINGS_DIR", BASE / "full_depth_data" / name / "recordings"))

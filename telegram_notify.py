@@ -224,7 +224,7 @@ def session_stats(path: Path) -> dict:
     conn = open_ro(path)
     try:
         ticks, eligible, first_ts, last_ts = conn.execute(
-            "SELECT COUNT(*),COALESCE(SUM(segment IN ('CASH','FUT')),0),MIN(ts),MAX(ts) FROM ticks"
+            "SELECT COUNT(*),COALESCE(SUM(segment IN ('CASH','FUT','OPT')),0),MIN(ts),MAX(ts) FROM ticks"
         ).fetchone()
         segments = {
             r[0]: r[1]

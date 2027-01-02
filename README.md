@@ -179,6 +179,7 @@ angel_recorder.py    Angel One: login, scrip master, socket और packet parsin
 openalgo.py          OpenAlgo recorder
 data_server.py       storage, summaries, Parquet, finalize, archive और API
 eod_loader.py        NSE EOD loader: cash bhavcopy, F&O futures, corporate actions
+eod_extras.py        NSE EOD extras: F&O ban, MWPL, FII/DII, participant OI, bulk/block deals, option bhavcopy (IV, PCR), sectors
 nse_calendar.py      NSE trading calendar: holidays (NSE से अपने-आप) और weekend special sessions
 telegram_notify.py   Telegram report, feed watch और failure alerts
 history_common.py    broker-independent historical downloader (resume, rate limit, storage, export, service)
@@ -435,6 +436,8 @@ Boot पर WireGuard interface देर से आए तो API service ह�
 | `DEPTH_CONNECT_MAX_ATTEMPTS` | `10` | Kotak/Angel connect और reconnect attempts |
 | `KOTAK_FUT_DEPTH` | `1` | `1` पर Kotak futures की depth भी subscribe होती है |
 | `INDEX_FUTURES` | खाली | Kotak और Angel One: इन index futures का सबसे नज़दीकी contract `FUT` segment में index के नाम से (जैसे `NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,NIFTYNXT50`)। इनकी कोई `CASH` row नहीं होती; `INDEX` segment में सिर्फ़ NIFTY 50 रहता है |
+| `EXTRA_INDICES` | खाली | Kotak: NIFTY 50 के अलावा ये indices भी `INDEX` segment में, बड़े अक्षरों वाले नाम से (जैसे `India VIX` → `INDIA VIX`) |
+| `OPTION_STRIKES` | खाली | Kotak: इन index options की सबसे नज़दीकी expiry के CE और PE, ATM और उसके दोनों तरफ़ N strikes, `OPT` segment में (जैसे `NIFTY:5,BANKNIFTY:5` = 44 contracts)। ATM पिछले दिन के close (`data/eod.db`) से, इसलिए strikes पूरे दिन वही रहते हैं। Option list न बने तो बाकी recording वैसे ही चलती है |
 | `ANGEL_SCRIP_MAX_AGE_DAYS` | `7` | Angel One scrip master download fail हो तो `data/angel_scrip_master.json.gz` (पिछले सफल download की NSE/NFO rows) इतने दिन तक इस्तेमाल होती है |
 | `OPENALGO_STALE_SEC` | `30` | OpenAlgo feed कितनी चुप्पी पर reconnect हो |
 | `OPENALGO_AUTH_TIMEOUT_SEC` | `20` | OpenAlgo authentication और subscription ack का इंतज़ार |
@@ -493,6 +496,25 @@ curl -H "Authorization: Bearer $TOKEN" "$BASE/v1/price-bands?date=2026-12-25"
 | F&O futures | F&O bhavcopy (UDiFF; उससे पहले के दिनों के लिए `fo<DDMONYYYY>bhav`; जिस दिन दोनों नहीं, F&O market activity report) | हर दिन हर stock और index future की एक row: सबसे पास की expiry, close, underlying, OI, सारी expiries का OI, rollover |
 | Corporate actions | NSE corporate actions list | Bonus, split, consolidation, dividend, distribution, rights, demerger और बाकी, NSE के subject के साथ |
 
+हर run के बाद `eod_extras.py` NSE की ये मुफ़्त files उसी `data/eod.db` में जोड़ता है (live recorder पर कोई load नहीं):
+
+| Table | Source | क्या store होता है |
+|---|---|---|
+| `fo_ban` | `fo_secban.csv` | अगले trade date पर F&O ban वाले symbols |
+| `fo_mwpl` | `combineoi_DDMMYYYY.zip` | हर F&O stock का MWPL, OI, future-equivalent OI, MWPL का % इस्तेमाल, अगले दिन की limit, "No Fresh Positions" |
+| `fo_participant` | `fao_participant_oi/vol_DDMMYYYY.csv` | Client, DII, FII, Pro, TOTAL के index/stock futures और options long/short (contracts), OI और volume दोनों |
+| `fii_dii` | NSE API `fiidiiTradeReact` | FII/FPI और DII का cash market buy, sell, net (₹ crore) |
+| `deals` | `bulk.csv`, `block.csv` | Bulk और block deals: symbol, client, buy/sell, quantity, price |
+| `fo_options` | UDiFF F&O bhavcopy | हर index और stock option जिसका OI या volume हो: OHLC, settle, underlying, OI, OI change, volume, trades, Black-Scholes IV (जिस option में trade हुआ) |
+| `fo_pcr` | वही | हर underlying और expiry (और `expiry=''` पर सारी expiries) का call/put OI और volume, PCR, ATM strike और ATM IV |
+| `index_constituents` | `ind_nifty200list.csv` (`EOD_INDEX_LISTS`) | Nifty 200 के symbols, company, industry (sector), first/last seen |
+
+Ban list, FII/DII और deals NSE सिर्फ़ सबसे नए दिन के देता है: जिस रात run नहीं चला, वह दिन छूट जाता है। बाकी files तारीख़ वाली
+हैं और पिछले `EOD_EXTRAS_SESSIONS` (default 5) F&O sessions तक भरी जाती हैं। हर dataset अलग है: एक fail हो तो बाकी चलते हैं,
+और extras की failure EOD run को fail नहीं करती (log में `[EOD+] ... FAILED`)। `fo_options` लगभग 2.3 MB प्रति दिन है (~570 MB
+साल); `EOD_OPTIONS=index` सिर्फ़ index options, `off` कोई नहीं। IV European Black-Scholes है, dividend के बिना,
+`EOD_RISK_FREE` (default `0.065`) rate पर। `EOD_EXTRAS=0` extras बंद करता है। Cash bhavcopy में `no_of_trades` पहले से है।
+
 NSE कुछ पुराने दिनों की bhavcopy (जैसे 8 Aug 2022) `.csv` नाम से Excel (`.xlsx`) में देता है; loader उसे उन्हीं columns के
 साथ पढ़ता है और वही जाँच लगाता है। 4 Nov 2021 (Muhurat) की full bhavcopy NSE के पास नहीं है (वह 3 Nov की file देता है), इसलिए
 उस दिन की rows पुरानी `cm04NOV2021bhav` से हैं। NSE का average price `0.00` (GTLINFRA, 13 Jul 2020) "नहीं निकाला" है और `NULL`
@@ -532,6 +554,7 @@ EOD database rollback-journal mode में है, क्योंकि sandb
 venv/bin/python eod_loader.py                  # हाल के 21 sessions
 venv/bin/python eod_loader.py --sessions 250   # लंबा backfill (लगभग एक साल; हर दिन की दो files, 1 second के अंतर पर)
 venv/bin/python eod_loader.py --no-calendar    # NSE holiday list update किए बिना
+venv/bin/python eod_extras.py --sessions 20    # सिर्फ़ extras, पिछले 20 F&O sessions तक
 ```
 
 Consumer server पर एक source का EOD primary और दूसरे का comparison/failover रखें। दोनों `/v1/eod/health` पर `status=ok`,

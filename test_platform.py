@@ -6911,3 +6911,296 @@ def test_icici_rows_use_exchange_symbols_index_future_aliases_and_no_index(monke
     out = ir._fetch_rows(["SBIN", "CLASH"], dt.date(2026, 12, 31))
     assert set(out) == {("3045", "CASH", "SBIN", ""), ("55127", "FUT", "SBIN", "2027-01-25"), ("54749", "FUT", "NIFTY", "2027-01-25")}
     assert ir.api_session_from("https://x.example/cb?apisession=12345") == "12345"
+
+
+# --- India VIX (EXTRA_INDICES) and index options (OPTION_STRIKES) ---
+
+
+def test_extra_indices_and_option_strikes_settings(monkeypatch):
+    monkeypatch.setenv("EXTRA_INDICES", " India VIX ,, india  vix,Nifty Bank")
+    assert recorder_common.extra_indices() == ["India VIX", "Nifty Bank"]
+    monkeypatch.setenv("EXTRA_INDICES", "VIX;DROP TABLE")
+    with pytest.raises(ValueError):
+        recorder_common.extra_indices()
+    monkeypatch.delenv("EXTRA_INDICES")
+    assert recorder_common.extra_indices() == []
+    monkeypatch.setenv("OPTION_STRIKES", "nifty:5, BANKNIFTY:3,")
+    assert recorder_common.option_strikes() == {"NIFTY": 5, "BANKNIFTY": 3}
+    for bad in ("SBIN:5", "NIFTY", "NIFTY:x", "NIFTY:21"):
+        monkeypatch.setenv("OPTION_STRIKES", bad)
+        with pytest.raises(ValueError):
+            recorder_common.option_strikes()
+    monkeypatch.delenv("OPTION_STRIKES")
+    assert recorder_common.option_strikes() == {}
+
+
+def test_atm_window_takes_the_nearest_strike_and_n_each_side():
+    ks = [25000 + 50 * i for i in range(40)]
+    assert recorder_common.atm_window(ks, 25312, 2) == [25200, 25250, 25300, 25350, 25400]
+    assert recorder_common.atm_window(ks, 25325, 0) == [25300]  # a tie goes to the lower strike
+    assert recorder_common.atm_window(ks, 10, 2) == [25000, 25050, 25100]  # clipped at the edge
+    assert recorder_common.atm_window([], 25000, 5) == []
+
+
+def _kotak_option_master(today):
+    ist = recorder_common.IST
+    near = int(dt.datetime(2027, 1, 5, 15, 30, tzinfo=ist).timestamp())
+    far = int(dt.datetime(2027, 1, 12, 15, 30, tzinfo=ist).timestamp())
+    old = int(dt.datetime(2026, 12, 29, 15, 30, tzinfo=ist).timestamp())
+    rows = [{"pSymbolName": "NIFTY", "pSymbol": "60001", "pInstType": "FUTIDX", "lExpiryDate": str(near)}]
+    tok = 70000
+    for exp in (old, near, far):
+        for k in range(25000, 26001, 50):
+            for typ in ("CE", "PE"):
+                tok += 1
+                rows.append({"pSymbolName": "NIFTY", "pSymbol": str(tok), "pInstType": "OPTIDX", "pOptionType": typ,
+                             "lExpiryDate": str(exp), "dStrikePrice;": str(k * 100)})
+    rows.append({"pSymbolName": "NIFTY", "pSymbol": "1", "pInstType": "OPTIDX", "pOptionType": "CE",
+                 "lExpiryDate": str(near), "dStrikePrice;": "bad"})
+    rows.append({"pSymbolName": "SBIN", "pSymbol": "2", "pInstType": "OPTSTK", "pOptionType": "CE",
+                 "lExpiryDate": str(near), "dStrikePrice;": "80000"})
+    return rows
+
+
+def test_kotak_option_rows_pick_nearest_expiry_around_previous_close():
+    import kotak_recorder
+
+    today = dt.date(2027, 1, 4)
+    fo = _kotak_option_master(today)
+    out = kotak_recorder._option_rows(fo, {"NIFTY": 2}, today, reference=lambda und, day: 25512.4)
+    assert [r[2] for r in out] == [f"NIFTY {k} {t}" for k in (25400, 25450, 25500, 25550, 25600) for t in ("CE", "PE")]
+    assert {r[1] for r in out} == {"OPT"} and {r[3] for r in out} == {"2027-01-05"}  # expired 29-12 skipped
+    assert len({r[0] for r in out}) == 10
+    assert kotak_recorder._option_rows(fo, {"NIFTY": 2}, today, reference=lambda und, day: None) == []
+    assert kotak_recorder._option_rows(fo, {"BANKNIFTY": 2}, today, reference=lambda und, day: 50000) == []
+    token_to_info, symbol_to_tokens = recorder_common.build_maps(out)
+    key = symbol_to_tokens["NIFTY 25500 CE"]["fut"]
+    assert key.startswith("nse_fo:") and token_to_info[key]["segment"] == "OPT"
+
+
+def test_kotak_rows_add_india_vix_and_options_and_survive_an_option_failure(monkeypatch, tmp_path):
+    import kotak_recorder
+
+    today = dt.date(2027, 1, 4)
+    fo = _kotak_option_master(today)
+    calls = []
+
+    def segment(client, seg):
+        calls.append(seg)
+        return [{"pSymbolName": "SBIN", "pSymbol": "3045", "pGroup": "EQ"}] if seg == "nse_cm" else fo
+
+    monkeypatch.setattr(kotak_recorder, "_fetch_segment", segment)
+    monkeypatch.setenv("INDEX_FUTURES", "NIFTY")
+    monkeypatch.setenv("EXTRA_INDICES", "India VIX,Nifty 50")
+    monkeypatch.setenv("OPTION_STRIKES", "NIFTY:1")
+    db = tmp_path / "eod.db"
+    c = sqlite3.connect(db)
+    c.execute("CREATE TABLE fo_futures (trade_date TEXT, symbol TEXT, inst_type TEXT, underlying_close REAL, near_close REAL)")
+    c.executemany("INSERT INTO fo_futures VALUES (?,?,?,?,?)", [
+        ("2026-12-31", "NIFTY", "IDF", 25610.0, 25700.0),
+        ("2027-01-01", "NIFTY", "IDF", None, 25455.0),  # no underlying close: the future's close is used
+        ("2027-01-04", "NIFTY", "IDF", 26000.0, 26000.0),  # today: not known before the open
+        ("2027-01-01", "NIFTY", "STF", 1.0, 1.0),
+    ])
+    c.commit()
+    c.close()
+    monkeypatch.setenv("EOD_DB_PATH", str(db))
+    assert kotak_recorder.reference_price("NIFTY", today) == 25455.0
+    assert kotak_recorder.reference_price("BANKNIFTY", today) is None
+    out = kotak_recorder._fetch_rows(None, ["SBIN"], today)
+    assert calls == ["nse_cm", "nse_fo"]  # the F&O master is downloaded once for futures and options
+    assert [r for r in out if r[1] == "INDEX"] == [("Nifty 50", "INDEX", "NIFTY 50", ""), ("India VIX", "INDEX", "INDIA VIX", "")]
+    assert [r[2] for r in out if r[1] == "OPT"] == ["NIFTY 25400 CE", "NIFTY 25400 PE", "NIFTY 25450 CE",
+                                                    "NIFTY 25450 PE", "NIFTY 25500 CE", "NIFTY 25500 PE"]
+    assert ("60001", "FUT", "NIFTY", "2027-01-05") in out
+
+    def broken(*a, **k):
+        raise RuntimeError("bad master")
+
+    monkeypatch.setattr(kotak_recorder, "_option_rows", broken)
+    rest = kotak_recorder._fetch_rows(None, ["SBIN"], today)
+    assert not any(r[1] == "OPT" for r in rest) and {r[1] for r in rest} == {"INDEX", "CASH", "FUT"}
+    monkeypatch.setenv("EOD_DB_PATH", str(tmp_path / "missing.db"))
+    assert kotak_recorder.reference_price("NIFTY", today) is None
+
+
+# --- NSE EOD extras (eod_extras.py) ---
+
+
+class _FakeResponse:
+    def __init__(self, status=200, content=b"", payload=None):
+        self.status_code, self.content, self._payload = status, content, payload
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+    def json(self):
+        return self._payload
+
+
+def _zip_bytes(name, text):
+    buf = io.BytesIO()
+    import zipfile
+
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(name, text)
+    return buf.getvalue()
+
+
+_UDIFF_HEAD = ("TradDt,BizDt,Sgmt,Src,FinInstrmTp,FinInstrmId,ISIN,TckrSymb,SctySrs,XpryDt,FininstrmActlXpryDt,StrkPric,OptnTp,"
+               "FinInstrmNm,OpnPric,HghPric,LwPric,ClsPric,LastPric,PrvsClsgPric,UndrlygPric,SttlmPric,OpnIntrst,ChngInOpnIntrst,"
+               "TtlTradgVol,TtlTrfVal,TtlNbOfTxsExctd,SsnId,NewBrdLotQty,Rmks,Rsvd1,Rsvd2,Rsvd3,Rsvd4")
+
+
+def _udiff_option(day, sym, kind, exp, k, typ, close, spot, oi, vol):
+    return (f"{day},{day},FO,NSE,{kind},1,,{sym},,{exp},{exp},{k},{typ},X,{close},{close},{close},{close},{close},{close},"
+            f"{spot},{close},{oi},0,{vol},1,1,F1,75,,,,,")
+
+
+def _extras_fixture(day="2027-01-01"):
+    d = dt.date.fromisoformat(day)
+    dmy = d.strftime("%d%m%Y")
+    mon = d.strftime("%d-%b-%Y").upper()
+    bhav = [_UDIFF_HEAD, f"{day},{day},FO,NSE,IDF,1,,NIFTY,,2027-01-25,2027-01-25,,,X,1,1,1,25300,1,1,25275.5,1,10,0,1,1,1,F1,75,,,,,"]
+    for k in (25200, 25300, 25400):
+        for typ in ("CE", "PE"):
+            from eod_extras import bs_price
+
+            years = (dt.date(2027, 1, 5) - d).days / 365
+            price = round(bs_price(25275.5, k, years, 0.11, 0.065, typ == "CE"), 2)
+            bhav.append(_udiff_option(day, "NIFTY", "IDO", "2027-01-05", k, typ, price, 25275.5, 1000 if typ == "PE" else 2000, 50))
+    bhav.append(_udiff_option(day, "NIFTY", "IDO", "2027-01-12", 25300, "CE", 200, 25275.5, 0, 0))  # untraded, no OI
+    bhav.append(_udiff_option(day, "SBIN", "STO", "2027-01-25", 800, "CE", 12, 805, 500, 0))
+    part = lambda kind: (f'""Participant wise {kind} in Equity Derivatives as on {d:%b %d, %Y}"",,,\r\n'
+                         "Client Type,Future Index Long,Future Index Short,Future Stock Long,Future Stock Short       ,"
+                         "Option Index Call Long,Option Index Put Long,Option Index Call Short,Option Index Put Short,"
+                         "Option Stock Call Long,Option Stock Put Long,Option Stock Call Short,Option Stock Put Short,"
+                         "Total Long Contracts      ,Total Short Contracts\r\n"
+                         + "".join(f"{c}," + ",".join(str(i + 1) for i in range(14)) + "\r\n" for c in ("Client", "DII", "FII", "Pro", "TOTAL")))
+    return {
+        "fo_secban.csv": "Securities in Ban For Trade Date 04-JAN-2027:\n1,SAIL\n2,M&M\n",
+        f"combineoi_{dmy}.zip": _zip_bytes(f"combineoi_{dmy}.csv",
+            "Date, ISIN, Scrip Name, NSE Symbol, MWPL, Open Interest, Future Equivalent Open Interest, Limit for Next Day\n"
+            f"{mon},INE114A01011,SAIL LTD,SAIL,1000,960,955.5,No Fresh Positions\n{mon},INE1,ABB INDIA,ABB,1000,200,150,800\n"),
+        f"fao_participant_oi_{dmy}.csv": part("Open Interest (no. of contracts)"),
+        f"fao_participant_vol_{dmy}.csv": part("Trading Volume (no. of contracts)"),
+        "bulk.csv": ("Date,Symbol,Security Name,Client Name,Buy/Sell,Quantity Traded,Trade Price / Wght. Avg. Price,Remarks\n"
+                     f"{mon},ADROITIND,Adroit,PLUTUS,BUY,293319,172.41,-\n{mon},ADROITIND,Adroit,PLUTUS,BUY,293319,172.41,-\n"),
+        "block.csv": "Date,Symbol,Security Name,Client Name,Buy/Sell,Quantity Traded,Trade Price / Wght. Avg. Price\n",
+        "ind_nifty200list.csv": "Company Name,Industry,Symbol,Series,ISIN Code\n"
+                                + "".join(f"Co {i},{'Financial Services' if i % 2 else 'Capital Goods'},SYM{i},EQ,INE{i}\n" for i in range(12)),
+        f"BhavCopy_NSE_FO_0_0_0_{d:%Y%m%d}_F_0000.csv.zip": _zip_bytes("fo.csv", "\n".join(bhav) + "\n"),
+    }
+
+
+def _extras_env(monkeypatch, tmp_path, files, fii=None):
+    import eod_extras
+
+    monkeypatch.setattr(eod_loader, "DB", tmp_path / "eod.db")
+    monkeypatch.setattr(eod_extras.time, "sleep", lambda s: None)
+    seen = []
+
+    def fake_get(url):
+        seen.append(url)
+        body = files.get(url.rsplit("/", 1)[-1])
+        if body is None:
+            return _FakeResponse(404)
+        return _FakeResponse(200, body if isinstance(body, bytes) else body.encode())
+
+    class Session:
+        headers: dict = {}
+
+        def __init__(self):
+            self.headers = {}
+
+        def get(self, url, timeout=None):
+            if fii is None:
+                return _FakeResponse(503)
+            return _FakeResponse(200, b"", fii)
+
+    monkeypatch.setattr(eod_extras, "get", fake_get)
+    monkeypatch.setattr(eod_extras.requests, "Session", Session)
+    conn = eod_loader.connect()
+    conn.execute("INSERT INTO fo_sessions VALUES('2027-01-01',1,1,1,1)")
+    conn.commit()
+    conn.close()
+    return eod_extras, seen
+
+
+def test_implied_vol_recovers_the_black_scholes_volatility_and_rejects_impossible_prices():
+    from eod_extras import bs_price, implied_vol
+
+    for call in (True, False):
+        for k in (24000, 25300, 26500):
+            p = bs_price(25275.5, k, 4 / 365, 0.12, 0.065, call)
+            if p > 0.05:
+                assert abs(implied_vol(p, 25275.5, k, 4 / 365, call) - 0.12) < 1e-4
+    assert implied_vol(1.0, 25275.5, 24000, 4 / 365, True) is None  # below intrinsic
+    assert implied_vol(30000, 25275.5, 24000, 4 / 365, True) is None  # above the spot
+    assert implied_vol(10.0, 25275.5, 25300, 0, True) is None  # expiry day
+    assert implied_vol(None, 25275.5, 25300, 0.1, True) is None
+
+
+def test_eod_extras_fill_every_table_and_are_idempotent(monkeypatch, tmp_path):
+    files = _extras_fixture()
+    fii = [{"buyValue": "9280.52", "category": "DII", "date": "01-Jan-2027", "netValue": "-1215.61", "sellValue": "10496.13"},
+           {"buyValue": "1312.25", "category": "FII/FPI", "date": "01-Jan-2027", "netValue": "-683.65", "sellValue": "1995.9"}]
+    ex, seen = _extras_env(monkeypatch, tmp_path, files, fii)
+    monkeypatch.setattr(ex, "OPTIONS", "all")
+    assert ex.run(5) == []
+    c = sqlite3.connect(tmp_path / "eod.db")
+    q = lambda sql: c.execute(sql).fetchall()
+    assert q("SELECT * FROM fo_ban") == [("2027-01-04", "M&M"), ("2027-01-04", "SAIL")]
+    assert q("SELECT symbol, used_pct, next_day_limit, no_fresh FROM fo_mwpl ORDER BY symbol") == [("ABB", 15.0, 800, 0), ("SAIL", 95.55, None, 1)]
+    assert q("SELECT kind, COUNT(*), SUM(total_short) FROM fo_participant GROUP BY kind") == [("oi", 5, 70), ("vol", 5, 70)]
+    assert q("SELECT category, net_cr FROM fii_dii ORDER BY category") == [("DII", -1215.61), ("FII/FPI", -683.65)]
+    assert q("SELECT kind, seq, symbol, qty, remarks FROM deals") == [("bulk", 0, "ADROITIND", 293319, None), ("bulk", 1, "ADROITIND", 293319, None)]
+    assert q("SELECT COUNT(*), COUNT(DISTINCT industry) FROM index_constituents") == [(12, 2)]
+    # The untraded option without OI is not stored, the futures row is not an option, SBIN has OI but no IV.
+    assert q("SELECT COUNT(*) FROM fo_options") == [(7,)]
+    assert q("SELECT iv FROM fo_options WHERE symbol='SBIN'") == [(None,)]
+    ivs = [r[0] for r in q("SELECT iv FROM fo_options WHERE symbol='NIFTY'")]
+    assert all(abs(v - 0.11) < 1e-3 for v in ivs)
+    near = q("SELECT call_oi, put_oi, pcr_oi, atm_strike, ROUND(atm_iv, 3) FROM fo_pcr WHERE symbol='NIFTY' AND expiry='2027-01-05'")
+    assert near == [(6000, 3000, 0.5, 25300.0, 0.11)]
+    total = q("SELECT call_oi, put_oi, atm_strike FROM fo_pcr WHERE symbol='NIFTY' AND expiry=''")
+    assert total == [(6000, 3000, 25300.0)]
+    calls = len(seen)
+    assert ex.run(5) == []  # dated files are not asked again; latest-day files are re-read and replaced
+    assert len(seen) == calls + 4 and q("SELECT COUNT(*) FROM deals") == [(2,)] and q("SELECT COUNT(*) FROM fo_options") == [(7,)]
+    c.close()
+
+
+def test_eod_extras_one_failure_never_stops_the_others_and_404_is_retried(monkeypatch, tmp_path):
+    files = _extras_fixture()
+    files["fo_secban.csv"] = "garbage without a date\n"
+    del files["combineoi_01012027.zip"]
+    ex, seen = _extras_env(monkeypatch, tmp_path, files, fii=None)
+    monkeypatch.setattr(ex, "OPTIONS", "index")
+    failures = ex.run(5)
+    assert [f.split(":")[0] for f in failures] == ["F&O ban", "FII/DII"]
+    c = sqlite3.connect(tmp_path / "eod.db")
+    assert c.execute("SELECT COUNT(*) FROM deals").fetchone() == (2,)
+    assert c.execute("SELECT COUNT(*) FROM fo_options WHERE inst_type='STO'").fetchone() == (0,)
+    assert c.execute("SELECT dataset FROM extras_sessions WHERE dataset LIKE 'fo_%' ORDER BY 1").fetchall() == [("fo_options",), ("fo_participant",)]
+    files["combineoi_01012027.zip"] = _extras_fixture()["combineoi_01012027.zip"]
+    ex.run(5)
+    assert c.execute("SELECT COUNT(*) FROM fo_mwpl").fetchone() == (2,)  # published later: filled on the next run
+    c.close()
+
+
+def test_eod_loader_runs_extras_even_when_its_sync_fails(monkeypatch):
+    import eod_extras
+
+    ran = []
+    monkeypatch.setattr(eod_loader, "sync", lambda n: (_ for _ in ()).throw(RuntimeError("bhavcopy missing")))
+    monkeypatch.setattr(eod_extras, "run", lambda: ran.append(1) or ["x"])
+    monkeypatch.setattr(sys, "argv", ["eod_loader.py", "--no-calendar"])
+    with pytest.raises(RuntimeError):
+        eod_loader.main()
+    assert ran == [1]
+    monkeypatch.setattr(eod_loader, "sync", lambda n: 21)
+    monkeypatch.setenv("EOD_EXTRAS", "0")
+    eod_loader.main()
+    assert ran == [1]
