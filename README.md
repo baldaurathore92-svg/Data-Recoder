@@ -178,8 +178,7 @@ kotak_recorder.py    Kotak Neo: login, scrip master, socket और packet parsin
 angel_recorder.py    Angel One: login, scrip master, socket और packet parsing
 openalgo.py          OpenAlgo recorder
 data_server.py       storage, summaries, Parquet, finalize, archive और API
-eod_loader.py        NSE EOD loader: cash bhavcopy, F&O futures, corporate actions
-eod_extras.py        NSE EOD extras: F&O ban, MWPL, FII/DII, participant OI, bulk/block deals, option bhavcopy (IV, PCR), sectors
+eod_loader.py        NSE EOD: cash bhavcopy, F&O futures, corporate actions और extras (F&O ban, MWPL, FII/DII, participant OI, bulk/block deals, option bhavcopy IV/PCR, sectors)
 nse_calendar.py      NSE trading calendar: holidays (NSE से अपने-आप) और weekend special sessions
 telegram_notify.py   Telegram report, feed watch और failure alerts
 history_common.py    broker-independent historical downloader (resume, rate limit, storage, export, service)
@@ -496,7 +495,7 @@ curl -H "Authorization: Bearer $TOKEN" "$BASE/v1/price-bands?date=2026-12-25"
 | F&O futures | F&O bhavcopy (UDiFF; उससे पहले के दिनों के लिए `fo<DDMONYYYY>bhav`; जिस दिन दोनों नहीं, F&O market activity report) | हर दिन हर stock और index future की एक row: सबसे पास की expiry, close, underlying, OI, सारी expiries का OI, rollover |
 | Corporate actions | NSE corporate actions list | Bonus, split, consolidation, dividend, distribution, rights, demerger और बाकी, NSE के subject के साथ |
 
-हर run के बाद `eod_extras.py` NSE की ये मुफ़्त files उसी `data/eod.db` में जोड़ता है (live recorder पर कोई load नहीं):
+हर run के बाद यही `eod_loader.py` NSE की ये मुफ़्त files उसी `data/eod.db` में जोड़ता है (live recorder पर कोई load नहीं):
 
 | Table | Source | क्या store होता है |
 |---|---|---|
@@ -554,7 +553,7 @@ EOD database rollback-journal mode में है, क्योंकि sandb
 venv/bin/python eod_loader.py                  # हाल के 21 sessions
 venv/bin/python eod_loader.py --sessions 250   # लंबा backfill (लगभग एक साल; हर दिन की दो files, 1 second के अंतर पर)
 venv/bin/python eod_loader.py --no-calendar    # NSE holiday list update किए बिना
-venv/bin/python eod_extras.py --sessions 20    # सिर्फ़ extras, पिछले 20 F&O sessions तक
+venv/bin/python eod_loader.py --extras-only --extras-sessions 20   # सिर्फ़ extras, पिछले 20 F&O sessions तक
 ```
 
 Consumer server पर एक source का EOD primary और दूसरे का comparison/failover रखें। दोनों `/v1/eod/health` पर `status=ok`,
