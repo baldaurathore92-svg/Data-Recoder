@@ -334,6 +334,28 @@ Setup:
 Installer Telegram units हमेशा बनाता है। Token न हो तो वे कुछ नहीं भेजते और सफल exit करते हैं, इसलिए token बाद में जोड़ने
 पर reinstall की ज़रूरत नहीं।
 
+### एक server पर दो brokers
+
+Kotak और Angel एक ही server पर चल सकते हैं। हर broker की अलग clone रखें, ताकि `.env`, `data/eod.db` और calendar
+files अलग रहें, और दूसरी clone को दूसरा API port दें:
+
+```bash
+sudo useradd --system --create-home --shell /usr/sbin/nologin datarec
+sudo -u datarec git clone https://github.com/baldaurathore92-svg/Data-Recoder.git /home/datarec/Data-Recoder-kotak
+sudo -u datarec git clone https://github.com/baldaurathore92-svg/Data-Recoder.git /home/datarec/Data-Recoder-angel
+# Data-Recoder-kotak/.env: KOTAK_* keys, DATA_API_PORT=8787
+# Data-Recoder-angel/.env: ANGEL_* keys, DATA_API_PORT=8788
+sudo bash /home/datarec/Data-Recoder-kotak/install.sh install kotak
+sudo bash /home/datarec/Data-Recoder-angel/install.sh install angel
+```
+
+- Installer मना करता है अगर उसी address और port पर कोई दूसरा recorder पहले से install हो।
+- दूसरी clone का चलता recorder install नहीं रोकता; केवल उसी clone का recorder रोकता है।
+- दोनों EOD services अपनी-अपनी `data/eod.db` भरती हैं (NSE से एक ही files दो बार आती हैं, जो छोटी हैं)।
+- पहले server (2 GB RAM, 2026-12-30) पर नापा: दोनों recorders और APIs मिलाकर लगभग 0.8 GB RAM। SQLite लगभग Kotak 9 MB
+  और Angel 2 MB प्रति मिनट बढ़ती है, यानी पूरे दिन में करीब 4 GB। Archive 5 दिन की SQLite रखता है, इसलिए disk पर कम से कम
+  25 GB खाली जगह रखें, और Parquet files नियमित रूप से consumer server पर ले जाएँ।
+
 ### Consumer server के लिए WireGuard
 
 ```text

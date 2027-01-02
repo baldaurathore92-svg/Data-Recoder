@@ -49,7 +49,7 @@ if [[ "$ACTION" == "status" ]]; then
     local path="$1"
     curl --silent --show-error --config - <<EOF
 header = "Authorization: Bearer $DATA_API_TOKEN"
-url = "http://$DATA_API_HOST:8787$path"
+url = "http://$DATA_API_HOST:${DATA_API_PORT:-8787}$path"
 EOF
   }
   api_get /v1/health || true
@@ -106,10 +106,11 @@ as_service() {
 }
 refuse_link "$BASE/.env" "$BASE/venv" "$BASE/data" "$BASE/logs" "$BASE/full_depth_data" \
   "$BASE/full_depth_data/$SRC"
-# A running recorder may be using the virtualenv, so stop here before touching it.
-# Only Python processes count, so an editor with a recorder file open does not block the install.
+# A running recorder of this clone may be using the virtualenv, so stop here before touching it.
+# Only Python processes count, so an editor with a recorder file open does not block the install,
+# and a recorder of another clone on the same server (another broker) does not either.
 if pgrep -af "python[0-9.]* .*(kotak_recorder|angel_recorder|openalgo)\.py" \
-  | grep -v install.sh >/dev/null; then
+  | grep -F "$BASE/" | grep -v install.sh >/dev/null; then
   echo "stop the running recorder first"
   exit 1
 fi
@@ -169,6 +170,25 @@ if [[ "$API_HOST" != "127.0.0.1" ]]; then
   }
 fi
 
+# --- API port ---
+# 8787 by default. Two recorders on one server (one clone per broker) need two ports, e.g. DATA_API_PORT=8788.
+RAW_API_PORT="$(sed -n 's/^[[:space:]]*DATA_API_PORT[[:space:]]*=//p' "$BASE/.env" | tail -1 \
+  | tr -d '\r' | sed -e 's/[[:space:]]#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e "s/^[\"']//" -e "s/[\"']$//")"
+API_PORT="${RAW_API_PORT:-8787}"
+if [[ ! "$API_PORT" =~ ^[1-9][0-9]{3,4}$ ]] || ((API_PORT < 1024 || API_PORT > 65535)); then
+  echo "DATA_API_PORT must be a number from 1024 to 65535"
+  exit 1
+fi
+for other in /etc/data-recorder-*.env; do
+  [[ -f "$other" && "$other" != "$ENV_FILE" ]] || continue
+  other_host="$(sed -n 's/^DATA_API_HOST=//p' "$other" | head -1)"
+  other_port="$(sed -n 's/^DATA_API_PORT=//p' "$other" | head -1)"
+  if [[ "$other_host" == "$API_HOST" && "${other_port:-8787}" == "$API_PORT" ]]; then
+    echo "$API_HOST:$API_PORT is already used by $other; set another DATA_API_PORT (e.g. 8788) in .env"
+    exit 1
+  fi
+done
+
 # --- Directories, env file and API token ---
 refuse_link "$BASE/.env"
 chown -h "$RUN_UID:$RUN_GID" "$BASE/.env"
@@ -203,6 +223,7 @@ SNAPSHOT_DIR=$RECORDINGS/snapshots
 EOD_DB_PATH=$BASE/data/eod.db
 DATA_API_TOKEN=$TOKEN
 DATA_API_HOST=$API_HOST
+DATA_API_PORT=$API_PORT
 DATA_API_INTERFACE=$API_INTERFACE
 PYTHONPATH=$BASE
 EOF
@@ -261,7 +282,7 @@ User=$RUN_UID
 Group=$RUN_GID
 WorkingDirectory=$BASE
 EnvironmentFile=$ENV_FILE
-ExecStart=$PY -m uvicorn data_server:app --host $API_HOST --port 8787
+ExecStart=$PY -m uvicorn data_server:app --host $API_HOST --port $API_PORT
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -429,6 +450,6 @@ systemctl is-active --quiet "$UNIT-api.service" || {
   echo "$UNIT-api.service failed to start"
   exit 1
 }
-echo "installed $SRC; API is bound to $API_HOST:8787"
+echo "installed $SRC; API is bound to $API_HOST:$API_PORT"
 echo "API token saved in $ENV_FILE"
 echo "status: sudo bash install.sh status $SRC"

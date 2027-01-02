@@ -6348,3 +6348,31 @@ def test_install_sh_never_lets_root_follow_a_planted_link(tmp_path):
     assert refused.returncode == 1 and "symbolic link" in refused.stdout
     assert run(target).returncode == 0
     assert subprocess.run(["bash", "-n", str(install)]).returncode == 0
+
+
+def test_install_sh_api_port_from_env_and_two_clones_on_one_server(tmp_path):
+    import subprocess
+
+    install = os.path.join(os.path.dirname(os.path.abspath(__file__)), "install.sh")
+    with open(install, encoding="utf-8") as handle:
+        script = handle.read()
+    # The port reaches the unit, the env file and the status call; the default stays 8787.
+    assert "--host $API_HOST --port $API_PORT" in script and "--port 8787" not in script
+    assert "DATA_API_PORT=$API_PORT" in script and "${DATA_API_PORT:-8787}" in script
+    # Only a recorder started from this clone blocks the install, not the other broker's clone.
+    assert '| grep -F "$BASE/" | grep -v install.sh' in script
+    block = script.split("# --- API port ---", 1)[1].split("for other in", 1)[0]
+
+    def port(value):
+        env = tmp_path / ".env"
+        env.write_text("" if value is None else f"DATA_API_PORT={value}\n", encoding="utf-8")
+        run = subprocess.run(["bash", "-c", f'set -euo pipefail\nBASE="$1"\n{block}\necho "$API_PORT"', "_", str(tmp_path)],
+                             capture_output=True, text=True)
+        return run.stdout.strip() if run.returncode == 0 else None
+
+    assert port(None) == "8787"
+    assert port("8788") == "8788"
+    assert port(' "8790"  # angel') == "8790"
+    assert port("8788\r") == "8788"
+    for bad in ("80", "08787", "70000", "abc", "8787;rm"):
+        assert port(bad) is None, bad
