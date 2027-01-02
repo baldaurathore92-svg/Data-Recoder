@@ -334,6 +334,13 @@ Setup:
 Installer Telegram units हमेशा बनाता है। Token न हो तो वे कुछ नहीं भेजते और सफल exit करते हैं, इसलिए token बाद में जोड़ने
 पर reinstall की ज़रूरत नहीं।
 
+### Nifty 200 के अलावा शेयर
+
+`.env` में `EXTRA_SYMBOLS=FORCEMOT,CHENNPETRO,WELCORP,NIFTYBEES` लिखें। ये NSE cash symbols Nifty 200 के साथ record होते
+हैं, और जिनका stock future है उसका future भी। गलत नाम (जैसे space वाला) हो तो recorder start नहीं होता। दिन के बीच
+जोड़ें तो recorder restart करें (`sudo systemctl restart data-recorder-kotak-recorder`): उस दिन का cached scrip map नए
+symbol के बिना हो तो वह दोबारा download होता है। Restart का gap `feed_events` में दर्ज होता है।
+
 ### एक server पर दो brokers
 
 Kotak और Angel एक ही server पर चल सकते हैं। हर broker की अलग clone रखें, ताकि `.env`, `data/eod.db` और calendar

@@ -35,8 +35,9 @@ from recorder_common import (  # noqa: E402
     config,
     generate_safe_totp,
     instrument_rows,
-    load_nifty200_symbols,
+    extra_symbols,
     load_symbol_maps,
+    recording_symbols,
     login,
     read_csv,
     read_credentials,
@@ -153,7 +154,9 @@ def _fetch_rows(client, symbols, today: dt.date) -> list[tuple]:
 
 def symbol_maps(client):
     """(token_to_info, symbol_to_tokens) for today, from the scrip cache or the Neo scrip masters."""
-    return load_symbol_maps(SCRIP_CACHE, lambda today: _fetch_rows(client, load_nifty200_symbols(), today))
+    return load_symbol_maps(
+        SCRIP_CACHE, lambda today: _fetch_rows(client, recording_symbols(), today), must_have=extra_symbols()
+    )
 
 
 # --- Feed ---

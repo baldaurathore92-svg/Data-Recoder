@@ -36,8 +36,9 @@ from recorder_common import (
     config,
     generate_safe_totp,
     instrument_rows,
-    load_nifty200_symbols,
+    extra_symbols,
     load_symbol_maps,
+    recording_symbols,
     login,
     read_credentials,
     refusal,
@@ -141,7 +142,7 @@ def _fetch_rows(symbols, today: dt.date) -> list[tuple]:
 
 def symbol_maps(client):
     """(token_to_info, symbol_to_tokens) for today. `client` is unused: the Angel scrip master is public."""
-    return load_symbol_maps(SCRIP_CACHE, lambda today: _fetch_rows(load_nifty200_symbols(), today))
+    return load_symbol_maps(SCRIP_CACHE, lambda today: _fetch_rows(recording_symbols(), today), must_have=extra_symbols())
 
 
 # --- Feed ---

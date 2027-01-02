@@ -2540,7 +2540,7 @@ def test_truncated_nifty200_download_never_replaces_the_cache(tmp_path, monkeypa
         raise_for_status=lambda: None,
     )
     monkeypatch.setattr(kotak_recorder.requests, "get", lambda *a, **k: short)
-    assert len(kotak_recorder.load_nifty200_symbols(str(cache))) == 200
+    assert len(recorder_common.load_nifty200_symbols(str(cache))) == 200
     assert cache.read_text() == good
 
 
@@ -6376,3 +6376,63 @@ def test_install_sh_api_port_from_env_and_two_clones_on_one_server(tmp_path):
     assert port("8788\r") == "8788"
     for bad in ("80", "08787", "70000", "abc", "8787;rm"):
         assert port(bad) is None, bad
+
+
+def test_extra_symbols_are_parsed_strictly_and_added_to_nifty200(tmp_path, monkeypatch):
+    cache = tmp_path / "nifty200.csv"
+    cache.write_text("Company Name,Industry,Symbol,Series,ISIN Code\n" + "".join(f"C,I,S{i},EQ,X\n" for i in range(200)))
+    monkeypatch.setenv("EXTRA_SYMBOLS", " forcemot, CHENNPETRO ,WELCORP,NIFTYBEES,forcemot,, M&M ,BAJAJ-AUTO")
+    assert recorder_common.extra_symbols() == ["BAJAJ-AUTO", "CHENNPETRO", "FORCEMOT", "M&M", "NIFTYBEES", "WELCORP"]
+    both = recorder_common.recording_symbols(cache)
+    assert len(both) == 206 and "S0" in both and "NIFTYBEES" in both
+    for bad in ("FORCE MOT", "A;rm", "-X", "TOO_LONG_SYMBOL_NAME_XX", "NIFTY/BEES"):
+        monkeypatch.setenv("EXTRA_SYMBOLS", bad)
+        with pytest.raises(ValueError, match="EXTRA_SYMBOLS"):
+            recorder_common.extra_symbols()
+    monkeypatch.delenv("EXTRA_SYMBOLS")
+    assert recorder_common.extra_symbols() == [] and len(recorder_common.recording_symbols(cache)) == 200
+
+
+def test_cached_scrip_map_is_refetched_when_an_extra_symbol_is_missing(tmp_path, monkeypatch):
+    day = dt.datetime(2026, 12, 30, 11, 30, tzinfo=recorder_common.IST)
+    monkeypatch.setattr(recorder_common, "now", lambda: day)
+    path = tmp_path / "scrip.db"
+    morning = [("1", "INDEX", "NIFTY 50", ""), ("10", "CASH", "SBIN", ""), ("11", "FUT", "SBIN", "2027-01-28")]
+    calls = []
+
+    def fetch(today, rows):
+        calls.append(today)
+        return rows
+
+    recorder_common.load_symbol_maps(path, lambda t: fetch(t, morning))
+    assert len(calls) == 1
+    recorder_common.load_symbol_maps(path, lambda t: fetch(t, morning), must_have=["SBIN"])
+    assert len(calls) == 1  # cache has every wanted symbol
+    later = morning + [("20", "CASH", "FORCEMOT", "")]
+    _, sym = recorder_common.load_symbol_maps(path, lambda t: fetch(t, later), must_have=["FORCEMOT", "SBIN"])
+    assert len(calls) == 2 and sym["FORCEMOT"]["cash"] == "nse_cm:20"
+    recorder_common.load_symbol_maps(path, lambda t: fetch(t, later), must_have=["FORCEMOT"])
+    assert len(calls) == 2  # the new map was cached
+
+
+def test_kotak_and_angel_record_extra_symbols(monkeypatch):
+    import angel_recorder
+    import kotak_recorder
+
+    seen = {}
+    monkeypatch.setenv("EXTRA_SYMBOLS", "FORCEMOT,NIFTYBEES")
+    monkeypatch.setattr(recorder_common, "load_nifty200_symbols", lambda cache_path=None: ["SBIN"])
+    for mod in (kotak_recorder, angel_recorder):
+        def fake_load(cache_path, fetch_rows, must_have=(), mod=mod):
+            seen[mod.__name__] = list(must_have)
+            fetch_rows(None)
+            return {}, {}
+        monkeypatch.setattr(mod, "load_symbol_maps", fake_load)
+        if mod is kotak_recorder:
+            monkeypatch.setattr(mod, "_fetch_rows", lambda client, symbols, today: seen.setdefault("k_syms", symbols))
+            mod.symbol_maps(None)
+        else:
+            monkeypatch.setattr(mod, "_fetch_rows", lambda symbols, today: seen.setdefault("a_syms", symbols))
+            mod.symbol_maps(None)
+    assert seen["kotak_recorder"] == ["FORCEMOT", "NIFTYBEES"] == seen["angel_recorder"]
+    assert seen["k_syms"] == ["FORCEMOT", "NIFTYBEES", "SBIN"] == seen["a_syms"]
