@@ -175,6 +175,8 @@ requirements.txt     hash-locked dependency tree
 .gitignore
 recorder_common.py   recorders का साझा हिस्सा: settings, login safety, symbol list, feed base class, run loop
 kotak_recorder.py    Kotak Neo: login, scrip master, socket और packet parsing
+kotak_preopen.py     Kotak pre-open (09:00-09:15) अलग file में, अपने login से
+macro_events.csv     RBI MPC, Union Budget, FOMC, US/India CPI, India GDP की तारीख़ें (IST), official source के साथ
 angel_recorder.py    Angel One: login, scrip master, socket और packet parsing
 openalgo.py          OpenAlgo recorder
 data_server.py       storage, summaries, Parquet, finalize, archive और API
@@ -507,6 +509,18 @@ curl -H "Authorization: Bearer $TOKEN" "$BASE/v1/price-bands?date=2026-12-25"
 | `fo_options` | UDiFF F&O bhavcopy | हर index और stock option जिसका OI या volume हो: OHLC, settle, underlying, OI, OI change, volume, trades, Black-Scholes IV (जिस option में trade हुआ) |
 | `fo_pcr` | वही | हर underlying और expiry (और `expiry=''` पर सारी expiries) का call/put OI और volume, PCR, ATM strike और ATM IV |
 | `index_constituents` | `ind_nifty200list.csv` (`EOD_INDEX_LISTS`) | Nifty 200 के symbols, company, industry (sector), first/last seen |
+| `slb_bhav` | `SLBM_BC_DDMMYYYY.DAT` | SLB (securities lending): हर symbol और series की lending fee (₹ प्रति शेयर) OHLC, quantity, value, दिन की range, trades |
+| `slb_open_pos` | `slb_openpos_DDMMYYYY.csv` | SLB में उधार पर बाकी quantity, series और expiry के हिसाब से |
+| `short_selling` | `shortselling_DDMMYYYY.csv` | हर symbol की short sell quantity (file में पिछले trade date की) |
+| `surveillance` | `REG_INDDDMMYY.csv` | ASM (long/short term), GSM, ESM, IRP, pledge और बाकी surveillance flags; सिर्फ़ लागू वाले (NSE का `100` = लागू नहीं) |
+| `week52` | `CM_52_wk_High_low_DDMMYYYY.csv` | EQ/BE का corporate-action adjusted 52-week high/low और उनकी तारीख़ |
+| `price_bands` | `sec_list_DDMMYYYY.csv` | हर symbol का price band (2/5/10/20/No Band) |
+| `pe_ratio` | `PE_DDMMYY.csv` | P/E और adjusted P/E |
+| `mtf` | `mrg_trading_DDMMYY.zip` | Margin trading funding: हर symbol की funded quantity और amount (₹ lakh); NSE अगले दिन देता है |
+| `index_close` | `ind_close_all_DDMMYYYY.csv` | NSE के सारे ~170 indices: OHLC, % change, volume, turnover, P/E, P/B, dividend yield (NIFTY50 Equal Weight, sectors, India VIX भी) |
+| `corp_calendar` | NSE event calendar, board meetings (अगले 90 दिन) | Results, dividend, fund raising की board meetings; first/last seen |
+| `shareholding` | NSE pledge list (हफ़्ते में एक बार, `EOD_PLEDGE_EVERY_DAYS`) | Shareholding तारीख़ के साथ promoter %, public shares (free float %), pledged shares (total और promoter का %); company name से symbol `EQUITY_L.csv` से |
+| `macro_events` | `macro_events.csv` (repo में) | RBI MPC, Union Budget, FOMC, US CPI, India CPI, India GDP: IST तारीख़ और समय, official source link |
 
 Ban list, FII/DII और deals NSE सिर्फ़ सबसे नए दिन के देता है: जिस रात run नहीं चला, वह दिन छूट जाता है। बाकी files तारीख़ वाली
 हैं और पिछले `EOD_EXTRAS_SESSIONS` (default 5) F&O sessions तक भरी जाती हैं। हर dataset अलग है: एक fail हो तो बाकी चलते हैं,
@@ -558,6 +572,25 @@ venv/bin/python eod_loader.py --extras-only --extras-sessions 20   # सिर�
 
 Consumer server पर एक source का EOD primary और दूसरे का comparison/failover रखें। दोनों `/v1/eod/health` पर `status=ok`,
 `ready=true` और एक ही `ready_for` दिखाएँ।
+
+`macro_events.csv` हाथ से रखी जाती है: 2021 से अब तक की तारीख़ें official pages (rbi.org.in, federalreserve.gov, bls.gov,
+mospi.gov.in, indiabudget.gov.in) से हैं, और 2027 की सिर्फ़ वे जो छप चुकी हैं। FOMC 14:00 US Eastern पर है, इसलिए IST में रात
+23:30 या अगले दिन 00:30। हर साल RBI, Fed, BLS और MoSPI का नया calendar आने पर rows जोड़ें।
+
+## Kotak pre-open (09:00-09:15)
+
+`kotak_recorder.py` 09:15 से पहले के packets नहीं रखता (उनमें पिछले दिन का cumulative volume होता है)। `kotak_preopen.py`
+उन्हें अलग file `full_depth_data/kotak/preopen/kotak_preopen_YYYY-MM-DD.db` में रखता है: अपने Kotak login से (Neo दोनों
+sessions साथ रखता है), recorder की किसी file या cache को छुए बिना। `data-recorder-kotak-preopen.timer` इसे 08:55 पर चलाता है,
+और यह 09:15 पर खुद बंद होता है।
+
+| Table | क्या है |
+|---|---|
+| `packets` | हर instrument का बदला हुआ packet, हर `PREOPEN_MIN_GAP_SEC` (1 s) में अधिकतम एक: ltp (pre-open में equilibrium price), total buy/sell quantity, पाँच levels का book, और पूरा raw SDK message (zlib JSON) |
+| `snapshots` | हर instrument का आख़िरी packet 09:08 (`order_entry`, order entry का अंत) और 09:15 (`end`) पर |
+| `events` | connect, disconnect, reconnect |
+
+Settings: `PREOPEN_START` (`08:59`), `PREOPEN_ORDER_ENTRY_END` (`09:08`), `PREOPEN_END` (`09:15`), `PREOPEN_MAX_ROWS` (`400000`).
 
 ## पुराना इतिहास: broker से historical candles
 

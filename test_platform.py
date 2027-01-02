@@ -31,6 +31,7 @@ import ssl
 import sys
 import threading
 import time
+import zlib
 import urllib.error as _urlerr
 import urllib.parse as _urlparse
 from types import SimpleNamespace
@@ -4320,7 +4321,7 @@ def test_install_runs_every_timer_daily_and_creates_the_special_sessions_file():
     with open(install, encoding="utf-8") as handle:
         script = handle.read()
     assert "Mon..Fri" not in script
-    assert script.count("OnCalendar=*-*-*") == 7
+    assert script.count("OnCalendar=*-*-*") == 8
     assert '_ "$BASE/data/nse_special_sessions.txt"' in script
 
 
@@ -7094,7 +7095,7 @@ def _extras_fixture(day="2027-01-01"):
     }
 
 
-def _extras_env(monkeypatch, tmp_path, files, fii=None):
+def _extras_env(monkeypatch, tmp_path, files, fii=None, daily_files=False):
     monkeypatch.setattr(eod_loader, "DB", tmp_path / "eod.db")
     monkeypatch.setattr(eod_loader.time, "sleep", lambda s: None)
     seen = []
@@ -7119,6 +7120,10 @@ def _extras_env(monkeypatch, tmp_path, files, fii=None):
 
     monkeypatch.setattr(eod_loader, "get", fake_get)
     monkeypatch.setattr(eod_loader.requests, "Session", Session)
+    if not daily_files:  # the daily-file tests below cover these
+        monkeypatch.setattr(eod_loader, "DAILY_FILES", ())
+        monkeypatch.setattr(eod_loader, "sync_corp_calendar", lambda conn, today: None)
+        monkeypatch.setattr(eod_loader, "sync_shareholding", lambda conn, today: None)
     conn = eod_loader.connect()
     conn.execute("INSERT INTO fo_sessions VALUES('2027-01-01',1,1,1,1)")
     conn.commit()
@@ -7243,3 +7248,163 @@ def test_kotak_reference_price_prefers_the_newest_index_close(monkeypatch, tmp_p
     c.commit()
     c.close()
     assert kotak_recorder.reference_price("NIFTY", today) == 25388.3  # no extras tables yet
+
+
+# --- Kotak pre-open (kotak_preopen.py) ---
+
+
+def test_kotak_preopen_keeps_changed_packets_in_window_and_snapshots(monkeypatch, tmp_path):
+    import kotak_preopen as kp
+
+    info = {"nse_cm:1": {"segment": "CASH", "symbol": "SBIN", "token": "1"}}
+    feed = kp.PreopenFeed.__new__(kp.PreopenFeed)
+    feed.token_to_info, feed.tick_queue = info, queue.Queue()
+    feed._window = (1000.0, 2000.0)
+    feed._last_sig, feed._last_store, feed.last_tick_ts = {}, {}, 0
+    feed._resolve = lambda m: "nse_cm:1"
+    feed._stop = threading.Event()
+    clock = {"t": 999.0}
+    monkeypatch.setattr(kp.time, "time", lambda: clock["t"])
+
+    def msg(ltp, buy):
+        return SimpleNamespace(type="scrip", last_traded_price=ltp, close_price=800, volume_traded_today=5_000_000,
+                               total_buy_quantity=buy, total_sell_quantity=900, last_update_time=1,
+                               buy=[SimpleNamespace(price=ltp, quantity=buy, orders=3)], sell=[],
+                               model_dump=lambda: {"ltp": ltp})
+
+    feed._on_message(msg(805, 100))  # before the window
+    for t, ltp, buy in ((1000.0, 805, 100), (1000.2, 805, 100), (1000.5, 806, 120), (1001.6, 807, 150)):
+        clock["t"] = t
+        feed._on_message(msg(ltp, buy))
+    clock["t"] = 2001.0
+    feed._on_message(msg(900, 1))  # after the window
+    evs = []
+    while not feed.tick_queue.empty():
+        evs.append(feed.tick_queue.get_nowait())
+    assert [(e["ts"], e["store"]) for e in evs] == [(1000.0, True), (1000.5, False), (1001.6, True)]  # dup dropped, 1 s gap
+    w = kp.PreopenWriter(tmp_path / "p.db", info)
+    for e in evs:
+        w.add(e)
+    assert w.snapshot("order_entry") == 1
+    w.add({"type": "RECONNECT", "ts": 1500.0, "gap_sec": 2.5})
+    w.close()
+    c = sqlite3.connect(tmp_path / "p.db")
+    assert c.execute("SELECT COUNT(*), MAX(ltp) FROM packets").fetchone() == (2, 807.0)
+    snap = c.execute("SELECT ltp, total_buy_qty, total_sell_qty, book FROM snapshots WHERE name='order_entry'").fetchone()
+    assert snap[:3] == (807.0, 150, 900) and json.loads(snap[3])["bids"] == [[807.0, 150, 3]]
+    raw = c.execute("SELECT raw FROM packets ORDER BY ts LIMIT 1").fetchone()[0]
+    assert json.loads(zlib.decompress(raw)) == {"ltp": 805}
+    assert c.execute("SELECT kind, detail FROM events").fetchall() == [("RECONNECT", '{"gap_sec": 2.5}')]
+    c.close()
+
+
+# --- More NSE daily files (SLB, short selling, surveillance, 52-week, bands, P/E, MTF, calendar, pledge) ---
+
+
+def test_daily_nse_file_parsers():
+    day = dt.date(2027, 1, 1)
+    slb = ("ACUTAAS CHEMICALS LIMITED     ,ACUTAAS   ,X2,02-FEB-2027,N,0000015.18,0000005.00,0000005.00,0000005.00,"
+           "0000005.00,    ,           106,            530.00,0000020.00,0000001.00,01-JAN-2027,       2\n")
+    assert eod_loader.parse_slb_bhav(slb, day) == [
+        ("2027-01-01", "ACUTAAS", "X2", "2027-02-02", 15.18, 5.0, 5.0, 5.0, 5.0, 106, 530.0, 20.0, 1.0, 2)]
+    with pytest.raises(ValueError):
+        eod_loader.parse_slb_bhav(slb.replace("01-JAN-2027", "31-DEC-2026"), day)
+    assert eod_loader.parse_slb_open("Sr no,Security,Series,Exp Dt,Outstanding Quantity at the end of the day\n"
+                                     "1,360ONE,X1,05-JAN-2027,222367\n", day) == [("2027-01-01", "360ONE", "X1", "2027-01-05", 222367)]
+    short = ('"Security Name","Symbol Name","Trade Date","Quantity"\n"M&M LTD","M&M","31-Dec-2026","600"\n'
+             '"M&M LTD","M&M","31-Dec-2026","50"\n')
+    assert eod_loader.parse_short_selling(short) == [("2026-12-31", "M&M", 650)]
+    surv = ("ScripCode,Symbol,Nse Exclusive,Status,Series,GSM,Long_Term_Additional_Surveillance_Measure (Long Term ASM),Filler4,ESM\n"
+            "NA,20MICRONS,N,A,EQ,100,100,,100\nNA,AAATECH,N,A,EQ,100,1,,2\n")
+    assert eod_loader.parse_surveillance(surv, day) == [
+        ("2027-01-01", "AAATECH", "EQ", "Long_Term_Additional_Surveillance_Measure (Long Term ASM)", "1"),
+        ("2027-01-01", "AAATECH", "EQ", "ESM", "2")]
+    w52 = ('"Disclaimer - adjusted"\n"Effective for 01-Jan-2027"\n'
+           '"SYMBOL","SERIES","Adjusted_52_Week_High","52_Week_High_Date","Adjusted_52_Week_Low","52_Week_Low_DT"\n'
+           '"SBIN","EQ","912.5","05-DEC-2026","680.1","13-MAR-2026"\n"X","EQ","-","-","-","-"\n"Y","BL","1","01-JAN-2026","1","01-JAN-2026"\n')
+    assert eod_loader.parse_week52(w52, day) == [("2027-01-01", "SBIN", "EQ", 912.5, "2026-12-05", 680.1, "2026-03-13")]
+    with pytest.raises(ValueError):
+        eod_loader.parse_week52(w52, dt.date(2027, 1, 4))
+    assert eod_loader.parse_price_bands('Symbol,Series,Security Name,Band,Remarks\nSBIN,EQ,SBI,No Band,"-"\n', day) == [
+        ("2027-01-01", "SBIN", "EQ", "No Band")]
+    assert eod_loader.parse_pe("SYMBOL,SYMBOL P/E,ADJUSTED P/E\nTHERMAX,53.16,57.41\n", day) == [("2027-01-01", "THERMAX", 53.16, 57.41)]
+    mtf = ("SEBI REPORT AS ON Reporting date 01-JAN-2027,,,\n,,,\nSr.No.,Particulars,Rs. In Lakhs ,\n1,Total,151.2,\n,,,\n"
+           "Symbol,Name,Qty Fin by all the members(No.of Shares),Amt Fin by all the members(Rs. In Lakhs)\n"
+           '20MICRONS,20 MICRONS LTD,269394,546.79\n"M&M","MAHINDRA, LTD",10,1.5\n')
+    assert eod_loader.parse_mtf(mtf, day) == [("2027-01-01", "20MICRONS", 269394, 546.79), ("2027-01-01", "M&M", 10, 1.5)]
+    with pytest.raises(ValueError):
+        eod_loader.parse_mtf(mtf, dt.date(2026, 12, 31))
+
+
+def test_daily_nse_files_redirect_is_missing_and_calendar_and_pledge_store(monkeypatch, tmp_path):
+    files = _extras_fixture()
+    ex, seen = _extras_env(monkeypatch, tmp_path, files, fii=[], daily_files=True)
+    d = "01012027"
+    daily = {
+        f"SLBM_BC_{d}.DAT": "AAA LTD,AAA,X2,02-FEB-2027,N,1,2,2,2,2, ,10,20,3,1,01-JAN-2027,1\n",
+        f"shortselling_{d}.csv": '"Security Name","Symbol Name","Trade Date","Quantity"\n"A","AAA","31-Dec-2026","5"\n',
+        "PE_010127.csv": "SYMBOL,SYMBOL P/E,ADJUSTED P/E\nAAA,10,11\n",
+    }
+
+    class Resp(_FakeResponse):
+        pass
+
+    def fake_requests_get(url, headers=None, timeout=None, allow_redirects=True):
+        assert allow_redirects is False
+        name = url.rsplit("/", 1)[-1]
+        if name in daily:
+            return Resp(200, daily[name].encode())
+        return Resp(302) if "slb_openpos" in name else Resp(404)
+
+    api = {
+        "event-calendar": [{"symbol": "AAA", "company": "AAA Ltd", "purpose": "Financial Results", "bm_desc": "Q3", "date": "15-Jan-2027"}],
+        "corporate-board-meetings": [{"bm_symbol": "AAA", "bm_date": "15-Jan-2027", "bm_purpose": "Financial Results", "bm_desc": "Q3 results"},
+                                     {"bm_symbol": "BBB", "bm_date": "20-Jan-2027", "bm_purpose": "Fund Raising", "bm_desc": "QIP"}],
+        "corporate-pledgedata": {"data": [{"comName": f"Company {i} Limited", "shp": "30-Sep-2026", "totIssuedShares": "1000",
+                                           "totPromoterHolding": "600", "totPublicHolding": "400", "numSharesPledged": "60",
+                                           "percPromoterHolding": "60.00", "percSharesPledged": "6.00", "broadcastDt": "x"}
+                                          for i in range(120)] + [{"comName": "Nobody Ltd", "shp": "30-Sep-2026"}]},
+    }
+    monkeypatch.setattr(ex, "_api_json", lambda url: next(v for k, v in api.items() if k in url))
+    files["EQUITY_L.csv"] = "SYMBOL,NAME OF COMPANY, SERIES\n" + "".join(f"C{i},COMPANY {i} LTD,EQ\n" for i in range(120))
+    monkeypatch.setattr(ex.requests, "get", fake_requests_get)
+    ex.sync_extras(5)
+    c = sqlite3.connect(tmp_path / "eod.db")
+    q = lambda sql: c.execute(sql).fetchall()
+    assert q("SELECT symbol, close, range_high FROM slb_bhav") == [("AAA", 2.0, 3.0)]
+    assert q("SELECT * FROM short_selling") == [("2026-12-31", "AAA", 5)]
+    assert q("SELECT dataset FROM extras_sessions WHERE dataset IN ('slb_open_pos','week52','slb_bhav') ORDER BY 1") == [("slb_bhav",)]
+    assert q("SELECT symbol, event_date, purpose, description FROM corp_calendar ORDER BY 1") == [
+        ("AAA", "2027-01-15", "Financial Results", "Q3 results"), ("BBB", "2027-01-20", "Fund Raising", "QIP")]
+    assert q("SELECT COUNT(*), MIN(free_float_pct), MIN(pledged_pct_promoter) FROM shareholding") == [(120, 40.0, 10.0)]
+    calls = len([u for u in seen if "EQUITY_L" in u])
+    ex.sync_extras(5)
+    assert len([u for u in seen if "EQUITY_L" in u]) == calls  # pledge list is read once a week
+    c.close()
+
+
+def test_macro_events_csv_is_complete_sorted_and_loads(monkeypatch, tmp_path):
+    with open(eod_loader.MACRO_EVENTS_CSV, encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [(r["date_ist"], r["time_ist"]) for r in rows] == sorted((r["date_ist"], r["time_ist"]) for r in rows)
+    years = lambda event: {r["date_ist"][:4] for r in rows if r["event"] == event}
+    for event in ("RBI_MPC", "UNION_BUDGET", "FOMC", "US_CPI", "INDIA_CPI"):
+        assert {"2021", "2022", "2023", "2024", "2025", "2026"} <= years(event)
+    assert all(r["source_url"].startswith("https://") for r in rows)
+    fomc = [r for r in rows if r["event"] == "FOMC"]
+    assert all(r["time_ist"] in ("23:30", "00:30") for r in fomc)
+    monkeypatch.setattr(eod_loader, "DB", tmp_path / "eod.db")
+    conn = eod_loader.connect()
+    assert eod_loader.sync_macro_events(conn).startswith(f"{len(rows)} events")
+    assert conn.execute("SELECT COUNT(*) FROM macro_events WHERE event='UNION_BUDGET' AND date_ist='2024-07-23'").fetchone()[0] == 1
+    conn.close()
+
+
+def test_index_close_parser_reads_every_index():
+    head = "Index Name,Index Date,Open Index Value,High Index Value,Low Index Value,Closing Index Value,Points Change,Change(%),Volume,Turnover (Rs. Cr.),P/E,P/B,Div Yield\n"
+    body = "".join(f"Idx {i},01-01-2027,1,2,0.5,1.5,0.1,.2,100,5.5,20,3,1\n" for i in range(20))
+    body += "India VIX,01-01-2027,13.365,13.7325,13.025,13.28,-0.08,-.62,-,-,-,-,-\n"
+    rows = eod_loader.parse_index_close(head + body, dt.date(2027, 1, 1))
+    assert rows[-1] == ("2027-01-01", "India VIX", 13.365, 13.7325, 13.025, 13.28, -0.62, None, None, None, None, None)
+    with pytest.raises(ValueError):
+        eod_loader.parse_index_close(head + body, dt.date(2027, 1, 4))
