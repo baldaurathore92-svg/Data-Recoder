@@ -1800,10 +1800,15 @@ def parse_index_close(text: str, day: dt.date) -> list[tuple]:
     for item in read_csv(text):
         name, close = item.get("Index Name") or "", number(item.get("Closing Index Value"))
         stamp = item.get("Index Date") or ""
-        try:
-            iso = dt.datetime.strptime(stamp, "%d-%m-%Y").date().isoformat()
-        except ValueError:
-            iso = None
+        # DD-MM-YYYY; some older files (2023) write MM-DD-YYYY. Only the reading that gives `day` counts.
+        iso = None
+        for fmt in ("%d-%m-%Y", "%m-%d-%Y"):
+            try:
+                if dt.datetime.strptime(stamp, fmt).date() == day:
+                    iso = day.isoformat()
+                    break
+            except ValueError:
+                pass
         if not name or close is None or iso != day.isoformat():
             raise ValueError(f"index close row unreadable for {day}: {item}")
         rows.append((iso, name, number(item.get("Open Index Value")), number(item.get("High Index Value")),
