@@ -1,0 +1,285 @@
+date_ist,time_ist,event,country,description,scheduled,source_url
+2021-01-12,17:30,INDIA_CPI,IN,India CPI release (Dec 2020 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20December%202020.pdf
+2021-01-13,19:00,US_CPI,US,US CPI release (December 2020 data),1,https://www.bls.gov/news.release/archives/cpi_01132021.pdf
+2021-01-28,00:30,FOMC,US,FOMC statement (Jan 26-27 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20210127a.htm
+2021-02-01,11:00,UNION_BUDGET,IN,Union Budget 2021-22,1,https://www.indiabudget.gov.in/budget2021-22/doc/Budget_Speech.pdf
+2021-02-05,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Feb 3-5, 2021)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR105055BEF93017054F9BAF12623CBCCE60DB.PDF
+2021-02-10,19:00,US_CPI,US,US CPI release (January 2021 data),1,https://www.bls.gov/news.release/archives/cpi_02102021.pdf
+2021-02-12,17:30,INDIA_CPI,IN,India CPI release (Jan 2021 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20January%202021.pdf
+2021-02-26,17:30,INDIA_GDP,IN,India GDP release (Q3 FY2020-21 and Second Advance Estimates FY2020-21),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1701119
+2021-03-10,19:00,US_CPI,US,US CPI release (February 2021 data),1,https://www.bls.gov/news.release/archives/cpi_03102021.pdf
+2021-03-12,17:30,INDIA_CPI,IN,India CPI release (Feb 2021 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20February%202021.pdf
+2021-03-17,23:30,FOMC,US,"FOMC statement (Mar 16-17 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20210317a.htm
+2021-04-07,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Apr 5-7, 2021)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1686FA91F0B6A84EA1AB57CCA8CB190914.PDF
+2021-04-12,17:30,INDIA_CPI,IN,India CPI release (Mar 2021 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release_March2021.pdf
+2021-04-13,18:00,US_CPI,US,US CPI release (March 2021 data),1,https://www.bls.gov/news.release/archives/cpi_04132021.pdf
+2021-04-28,23:30,FOMC,US,FOMC statement (Apr 27-28 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20210428a.htm
+2021-05-12,17:30,INDIA_CPI,IN,India CPI release (Apr 2021 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_Press_Release_April2021.pdf
+2021-05-12,18:00,US_CPI,US,US CPI release (April 2021 data),1,https://www.bls.gov/news.release/archives/cpi_05122021.pdf
+2021-05-31,17:30,INDIA_GDP,IN,India GDP release (Q4 FY2020-21 and Provisional Estimates FY2020-21),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1723153
+2021-06-04,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Jun 2-4, 2021)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR318MPC439D2DC49B89429A90F832CAD7447B1C.PDF
+2021-06-10,18:00,US_CPI,US,US CPI release (May 2021 data),1,https://www.bls.gov/news.release/archives/cpi_06102021.pdf
+2021-06-14,17:30,INDIA_CPI,IN,India CPI release (May 2021 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20May2021.pdf
+2021-06-16,23:30,FOMC,US,"FOMC statement (Jun 15-16 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20210616a.htm
+2021-07-12,17:30,INDIA_CPI,IN,India CPI release (Jun 2021 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1734814
+2021-07-13,18:00,US_CPI,US,US CPI release (June 2021 data),1,https://www.bls.gov/news.release/archives/cpi_07132021.pdf
+2021-07-28,23:30,FOMC,US,FOMC statement (Jul 27-28 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20210728a.htm
+2021-08-06,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Aug 4-6, 2021)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR6443CF5BB35A0BD4F06BA210A9564B448D5.PDF
+2021-08-11,18:00,US_CPI,US,US CPI release (July 2021 data),1,https://www.bls.gov/news.release/archives/cpi_08112021.pdf
+2021-08-12,17:30,INDIA_CPI,IN,India CPI release (Jul 2021 data),1,https://mospi.gov.in/sites/default/files/press_release/CPIPressReleaseJuly2021.pdf
+2021-08-31,17:30,INDIA_GDP,IN,India GDP release (Q1 FY2021-22),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1750782
+2021-09-13,17:30,INDIA_CPI,IN,India CPI release (Aug 2021 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1754560
+2021-09-14,18:00,US_CPI,US,US CPI release (August 2021 data),1,https://www.bls.gov/news.release/archives/cpi_09142021.pdf
+2021-09-22,23:30,FOMC,US,"FOMC statement (Sep 21-22 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20210922a.htm
+2021-10-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Oct 6-8, 2021)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR10028284903836D245FBA78B07929792711B.PDF
+2021-10-12,17:30,INDIA_CPI,IN,India CPI release (Sep 2021 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1763254
+2021-10-13,18:00,US_CPI,US,US CPI release (September 2021 data),1,https://www.bls.gov/news.release/archives/cpi_10132021.pdf
+2021-11-03,23:30,FOMC,US,FOMC statement (Nov 2-3 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20211103a.htm
+2021-11-10,19:00,US_CPI,US,US CPI release (October 2021 data),1,https://www.bls.gov/news.release/archives/cpi_11102021.pdf
+2021-11-12,17:30,INDIA_CPI,IN,India CPI release (Oct 2021 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12nov21.pdf
+2021-11-30,17:30,INDIA_GDP,IN,India GDP release (Q2 FY2021-22),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1776500
+2021-12-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Dec 6-8, 2021)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR13224993A3AFC54142A486167B2570F6C93F.PDF
+2021-12-10,19:00,US_CPI,US,US CPI release (November 2021 data),1,https://www.bls.gov/news.release/archives/cpi_12102021.pdf
+2021-12-13,17:30,INDIA_CPI,IN,India CPI release (Nov 2021 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1780967
+2021-12-16,00:30,FOMC,US,"FOMC statement (Dec 14-15 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20211215a.htm
+2022-01-12,17:30,INDIA_CPI,IN,India CPI release (Dec 2021 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20December%2020211641988826767.pdf
+2022-01-12,19:00,US_CPI,US,US CPI release (December 2021 data),1,https://www.bls.gov/news.release/archives/cpi_01122022.pdf
+2022-01-27,00:30,FOMC,US,FOMC statement (Jan 25-26 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20220126a.htm
+2022-02-01,11:00,UNION_BUDGET,IN,Union Budget 2022-23,1,https://www.indiabudget.gov.in/budget2022-23/doc/Budget_Speech.pdf
+2022-02-10,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Feb 8-10, 2022)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1693F42A0E430A78454AA6FBB987C31FD203.PDF
+2022-02-10,19:00,US_CPI,US,US CPI release (January 2022 data),1,https://www.bls.gov/news.release/archives/cpi_02102022.pdf
+2022-02-14,17:30,INDIA_CPI,IN,India CPI release (Jan 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20January%202022.pdf
+2022-02-28,17:30,INDIA_GDP,IN,India GDP release (Q3 FY2021-22 and Second Advance Estimates FY2021-22),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1801835
+2022-03-10,19:00,US_CPI,US,US CPI release (February 2022 data),1,https://www.bls.gov/news.release/archives/cpi_03102022.pdf
+2022-03-14,17:30,INDIA_CPI,IN,India CPI release (Feb 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20February%202022.pdf
+2022-03-16,23:30,FOMC,US,"FOMC statement (Mar 15-16 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20220316a.htm
+2022-04-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Apr 6-8, 2022)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR3863D6040CE9CF4DE0AC9F6AF94F522C03.PDF
+2022-04-12,17:30,INDIA_CPI,IN,India CPI release (Mar 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20March%202022.pdf
+2022-04-12,18:00,US_CPI,US,US CPI release (March 2022 data),1,https://www.bls.gov/news.release/archives/cpi_04122022.pdf
+2022-05-04,14:00,RBI_MPC,IN,"RBI MPC decision (off-cycle meeting May 2 and 4, 2022; 14:00 time from press reports of RBI notice, time unverified)",0,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR154MPC775AD9D2A37141F7A6E64AC29BB8D2C0.PDF
+2022-05-04,23:30,FOMC,US,FOMC statement (May 3-4 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20220504a.htm
+2022-05-11,18:00,US_CPI,US,US CPI release (April 2022 data),1,https://www.bls.gov/news.release/archives/cpi_05112022.pdf
+2022-05-12,17:30,INDIA_CPI,IN,India CPI release (Apr 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20April%202022.pdf
+2022-05-31,17:30,INDIA_GDP,IN,India GDP release (Q4 FY2021-22 and Provisional Estimates FY2021-22),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1829784
+2022-06-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Jun 6-8, 2022)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR3336416D60D22514022BC8C197A992D837C.PDF
+2022-06-10,18:00,US_CPI,US,US CPI release (May 2022 data),1,https://www.bls.gov/news.release/archives/cpi_06102022.pdf
+2022-06-13,17:30,INDIA_CPI,IN,India CPI release (May 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20May%202022.pdf
+2022-06-15,23:30,FOMC,US,"FOMC statement (Jun 14-15 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20220615a.htm
+2022-07-12,17:30,INDIA_CPI,IN,India CPI release (Jun 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20June%2020221657627219122.pdf
+2022-07-13,18:00,US_CPI,US,US CPI release (June 2022 data),1,https://www.bls.gov/news.release/archives/cpi_07132022.pdf
+2022-07-27,23:30,FOMC,US,FOMC statement (Jul 26-27 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20220727a.htm
+2022-08-05,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Aug 3-5, 2022)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR6507CC1FACC2FE34796A36979DFF3CBF1B8.PDF
+2022-08-10,18:00,US_CPI,US,US CPI release (July 2022 data),1,https://www.bls.gov/news.release/archives/cpi_08102022.pdf
+2022-08-12,17:30,INDIA_CPI,IN,India CPI release (Jul 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20July%202022.pdf
+2022-08-31,17:30,INDIA_GDP,IN,India GDP release (Q1 FY2022-23),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1855789
+2022-09-12,17:30,INDIA_CPI,IN,India CPI release (Aug 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20Aug%202022.pdf
+2022-09-13,18:00,US_CPI,US,US CPI release (August 2022 data),1,https://www.bls.gov/news.release/archives/cpi_09132022.pdf
+2022-09-21,23:30,FOMC,US,"FOMC statement (Sep 20-21 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20220921a.htm
+2022-09-30,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Sep 28-30, 2022)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR967196493D3FEAA4FA9A5F229E2F366F6BC.PDF
+2022-10-12,17:30,INDIA_CPI,IN,India CPI release (Sep 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12oct22.pdf
+2022-10-13,18:00,US_CPI,US,US CPI release (September 2022 data),1,https://www.bls.gov/news.release/archives/cpi_10132022.pdf
+2022-11-02,23:30,FOMC,US,FOMC statement (Nov 1-2 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20221102a.htm
+2022-11-10,19:00,US_CPI,US,US CPI release (October 2022 data),1,https://www.bls.gov/news.release/archives/cpi_11102022.pdf
+2022-11-14,17:30,INDIA_CPI,IN,India CPI release (Oct 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI%20Press%20Release%20October%202022_0.pdf
+2022-11-30,17:30,INDIA_GDP,IN,India GDP release (Q2 FY2022-23),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1880006
+2022-12-07,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Dec 5-7, 2022)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1320C7BEA8E64E4D4BD6AC45A1A9E2C05391.PDF
+2022-12-12,17:30,INDIA_CPI,IN,India CPI release (Nov 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_November_2022.pdf
+2022-12-13,19:00,US_CPI,US,US CPI release (November 2022 data),1,https://www.bls.gov/news.release/archives/cpi_12132022.pdf
+2022-12-15,00:30,FOMC,US,"FOMC statement (Dec 13-14 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20221214a.htm
+2023-01-12,17:30,INDIA_CPI,IN,India CPI release (Dec 2022 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12jan23.pdf
+2023-01-12,19:00,US_CPI,US,US CPI release (December 2022 data),1,https://www.bls.gov/news.release/archives/cpi_01122023.pdf
+2023-02-01,11:00,UNION_BUDGET,IN,Union Budget 2023-24,1,https://www.indiabudget.gov.in/budget2023-24/doc/Budget_Speech.pdf
+2023-02-02,00:30,FOMC,US,FOMC statement (Jan 31-Feb 1 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20230201a.htm
+2023-02-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Feb 6-8, 2023)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1680701A840E83084999813D1AA1F86CA151.PDF
+2023-02-13,17:30,INDIA_CPI,IN,India CPI release (Jan 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_13feb23.pdf
+2023-02-14,19:00,US_CPI,US,US CPI release (January 2023 data),1,https://www.bls.gov/news.release/archives/cpi_02142023.pdf
+2023-02-28,17:30,INDIA_GDP,IN,India GDP release (Q3 FY2022-23 and Second Advance Estimates FY2022-23),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1903091
+2023-03-13,17:30,INDIA_CPI,IN,India CPI release (Feb 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_13mar23.pdf
+2023-03-14,18:00,US_CPI,US,US CPI release (February 2023 data),1,https://www.bls.gov/news.release/archives/cpi_03142023.pdf
+2023-03-22,23:30,FOMC,US,"FOMC statement (Mar 21-22 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20230322a.htm
+2023-04-06,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Apr 3, 5 and 6, 2023)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR22B2D43114F3D24927ADCBA9B82B16387E.PDF
+2023-04-12,17:30,INDIA_CPI,IN,India CPI release (Mar 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12apr23.pdf
+2023-04-12,18:00,US_CPI,US,US CPI release (March 2023 data),1,https://www.bls.gov/news.release/archives/cpi_04122023.pdf
+2023-05-03,23:30,FOMC,US,FOMC statement (May 2-3 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20230503a.htm
+2023-05-10,18:00,US_CPI,US,US CPI release (April 2023 data),1,https://www.bls.gov/news.release/archives/cpi_05102023.pdf
+2023-05-12,17:30,INDIA_CPI,IN,India CPI release (Apr 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12may23.pdf
+2023-05-31,17:30,INDIA_GDP,IN,India GDP release (Q4 FY2022-23 and Provisional Estimates FY2022-23),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1928682
+2023-06-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Jun 6-8, 2023)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR3643DFF6F8A3AE3429A826A641E1DF57844.PDF
+2023-06-12,17:30,INDIA_CPI,IN,India CPI release (May 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12jun23.pdf
+2023-06-13,18:00,US_CPI,US,US CPI release (May 2023 data),1,https://www.bls.gov/news.release/archives/cpi_06132023.pdf
+2023-06-14,23:30,FOMC,US,"FOMC statement (Jun 13-14 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20230614a.htm
+2023-07-12,17:30,INDIA_CPI,IN,India CPI release (Jun 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12july23.pdf
+2023-07-12,18:00,US_CPI,US,US CPI release (June 2023 data),1,https://www.bls.gov/news.release/archives/cpi_07122023.pdf
+2023-07-26,23:30,FOMC,US,FOMC statement (Jul 25-26 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20230726a.htm
+2023-08-10,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Aug 8-10, 2023)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR723MPCBDE77DBC84204BAC85422FA0E28988A1.PDF
+2023-08-10,18:00,US_CPI,US,US CPI release (July 2023 data),1,https://www.bls.gov/news.release/archives/cpi_08102023.pdf
+2023-08-14,17:30,INDIA_CPI,IN,India CPI release (Jul 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_14aug23.pdf
+2023-08-31,17:30,INDIA_GDP,IN,India GDP release (Q1 FY2023-24),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1953769
+2023-09-12,17:30,INDIA_CPI,IN,India CPI release (Aug 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12sep23.pdf
+2023-09-13,18:00,US_CPI,US,US CPI release (August 2023 data),1,https://www.bls.gov/news.release/archives/cpi_09132023.pdf
+2023-09-20,23:30,FOMC,US,"FOMC statement (Sep 19-20 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20230920a.htm
+2023-10-06,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Oct 4-6, 2023)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1052MPCA4D05BE856254A358DDF3ABB23E1BEC9.PDF
+2023-10-12,17:30,INDIA_CPI,IN,India CPI release (Sep 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12oct23.pdf
+2023-10-12,18:00,US_CPI,US,US CPI release (September 2023 data),1,https://www.bls.gov/news.release/archives/cpi_10122023.pdf
+2023-11-01,23:30,FOMC,US,FOMC statement (Oct 31-Nov 1 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20231101a.htm
+2023-11-13,17:30,INDIA_CPI,IN,India CPI release (Oct 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_13nov23.pdf
+2023-11-14,19:00,US_CPI,US,US CPI release (October 2023 data),1,https://www.bls.gov/news.release/archives/cpi_11142023.pdf
+2023-11-30,17:30,INDIA_GDP,IN,India GDP release (Q2 FY2023-24),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=1981170
+2023-12-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Dec 6-8, 2023)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1438ABAF9AA87F6345369F5B387E1749E0F7.PDF
+2023-12-12,17:30,INDIA_CPI,IN,India CPI release (Nov 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12dec23.pdf
+2023-12-12,19:00,US_CPI,US,US CPI release (November 2023 data),1,https://www.bls.gov/news.release/archives/cpi_12122023.pdf
+2023-12-14,00:30,FOMC,US,"FOMC statement (Dec 12-13 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20231213a.htm
+2024-01-11,19:00,US_CPI,US,US CPI release (December 2023 data),1,https://www.bls.gov/news.release/archives/cpi_01112024.pdf
+2024-01-12,17:30,INDIA_CPI,IN,India CPI release (Dec 2023 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12Jan24.pdf
+2024-02-01,00:30,FOMC,US,FOMC statement (Jan 30-31 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20240131a.htm
+2024-02-01,11:00,UNION_BUDGET,IN,Union Budget 2024-25 (interim),1,https://www.indiabudget.gov.in/budget2024-25(I)/doc/Budget_Speech.pdf
+2024-02-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Feb 6-8, 2024)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1826MPCRESOLUTIONFEBRUARY2024632329A8D39644F28C5EA782119B99C3.PDF
+2024-02-12,17:30,INDIA_CPI,IN,India CPI release (Jan 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12feb24.pdf
+2024-02-13,19:00,US_CPI,US,US CPI release (January 2024 data),1,https://www.bls.gov/news.release/archives/cpi_02132024.pdf
+2024-02-29,17:30,INDIA_GDP,IN,India GDP release (Q3 FY2023-24 and Second Advance Estimates FY2023-24),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2010223
+2024-03-12,17:30,INDIA_CPI,IN,India CPI release (Feb 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12Mar24.pdf
+2024-03-12,18:00,US_CPI,US,US CPI release (February 2024 data),1,https://www.bls.gov/news.release/archives/cpi_03122024.pdf
+2024-03-20,23:30,FOMC,US,"FOMC statement (Mar 19-20 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20240320a.htm
+2024-04-05,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Apr 3-5, 2024)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR42MPCRESOLUTIONAPR24211178E4E93843C5806A9949673CCBA4.PDF
+2024-04-10,18:00,US_CPI,US,US CPI release (March 2024 data),1,https://www.bls.gov/news.release/archives/cpi_04102024.pdf
+2024-04-12,17:30,INDIA_CPI,IN,India CPI release (Mar 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12apr24.pdf
+2024-05-01,23:30,FOMC,US,FOMC statement (Apr 30-May 1 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20240501a.htm
+2024-05-13,17:30,INDIA_CPI,IN,India CPI release (Apr 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_13may24.pdf
+2024-05-15,18:00,US_CPI,US,US CPI release (April 2024 data),1,https://www.bls.gov/news.release/archives/cpi_05152024.pdf
+2024-05-31,17:30,INDIA_GDP,IN,India GDP release (Q4 FY2023-24 and Provisional Estimates FY2023-24),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2022323
+2024-06-07,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Jun 5-7, 2024)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR453CDFC8E990AAE44398D61A08309F79665.PDF
+2024-06-12,17:30,INDIA_CPI,IN,India CPI release (May 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12june24.pdf
+2024-06-12,18:00,US_CPI,US,US CPI release (May 2024 data),1,https://www.bls.gov/news.release/archives/cpi_06122024.pdf
+2024-06-12,23:30,FOMC,US,"FOMC statement (Jun 11-12 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20240612a.htm
+2024-07-11,18:00,US_CPI,US,US CPI release (June 2024 data),1,https://www.bls.gov/news.release/archives/cpi_07112024.pdf
+2024-07-12,17:30,INDIA_CPI,IN,India CPI release (Jun 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12july24.pdf
+2024-07-23,11:00,UNION_BUDGET,IN,Union Budget 2024-25 (full),1,https://www.indiabudget.gov.in/budget2024-25/doc/Budget_Speech.pdf
+2024-07-31,23:30,FOMC,US,FOMC statement (Jul 30-31 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20240731a.htm
+2024-08-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Aug 6-8, 2024)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR851491EC642D77743A4BB8B0AAA838FE286.PDF
+2024-08-12,17:30,INDIA_CPI,IN,India CPI release (Jul 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12aug24.pdf
+2024-08-14,18:00,US_CPI,US,US CPI release (July 2024 data),1,https://www.bls.gov/news.release/archives/cpi_08142024.pdf
+2024-08-30,17:30,INDIA_GDP,IN,India GDP release (Q1 FY2024-25),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2050139
+2024-09-11,18:00,US_CPI,US,US CPI release (August 2024 data),1,https://www.bls.gov/news.release/archives/cpi_09112024.pdf
+2024-09-12,17:30,INDIA_CPI,IN,India CPI release (Aug 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12sep24.pdf
+2024-09-18,23:30,FOMC,US,"FOMC statement (Sep 17-18 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm
+2024-10-09,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Oct 7-9, 2024)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1252500AD1D6DF27491B900F3C41B7FAE460.PDF
+2024-10-10,18:00,US_CPI,US,US CPI release (September 2024 data),1,https://www.bls.gov/news.release/archives/cpi_10102024.pdf
+2024-10-14,17:30,INDIA_CPI,IN,India CPI release (Sep 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_14oct24.pdf
+2024-11-08,00:30,FOMC,US,FOMC statement (Nov 6-7 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20241107a.htm
+2024-11-12,16:00,INDIA_CPI,IN,India CPI release (Oct 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12nov24.pdf
+2024-11-13,19:00,US_CPI,US,US CPI release (October 2024 data),1,https://www.bls.gov/news.release/archives/cpi_11132024.pdf
+2024-11-29,16:00,INDIA_GDP,IN,India GDP release (Q2 FY2024-25),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2079024
+2024-12-06,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Dec 4-6, 2024)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1646070ADDB4ACC74D7C9D2A0AB85963802D.PDF
+2024-12-11,19:00,US_CPI,US,US CPI release (November 2024 data),1,https://www.bls.gov/news.release/archives/cpi_12112024.pdf
+2024-12-12,16:00,INDIA_CPI,IN,India CPI release (Nov 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12dec24.pdf
+2024-12-19,00:30,FOMC,US,"FOMC statement (Dec 17-18 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a.htm
+2025-01-13,16:00,INDIA_CPI,IN,India CPI release (Dec 2024 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_13Jan25.pdf
+2025-01-15,19:00,US_CPI,US,US CPI release (December 2024 data),1,https://www.bls.gov/news.release/archives/cpi_01152025.pdf
+2025-01-30,00:30,FOMC,US,FOMC statement (Jan 28-29 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250129a.htm
+2025-02-01,11:00,UNION_BUDGET,IN,Union Budget 2025-26 (presented on a Saturday),1,https://www.indiabudget.gov.in/budget2025-26/doc/Budget_Speech.pdf
+2025-02-07,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Feb 5-7, 2025)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR2094189B0DF105514A28A2FA834330E94B26.PDF
+2025-02-12,16:00,INDIA_CPI,IN,India CPI release (Jan 2025 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12Feb25.pdf
+2025-02-12,19:00,US_CPI,US,US CPI release (January 2025 data),1,https://www.bls.gov/news.release/archives/cpi_02122025.pdf
+2025-02-28,16:00,INDIA_GDP,IN,India GDP release (Q3 FY2024-25 and Second Advance Estimates FY2024-25),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2106921
+2025-03-12,16:00,INDIA_CPI,IN,India CPI release (Feb 2025 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12Mar25.pdf
+2025-03-12,18:00,US_CPI,US,US CPI release (February 2025 data),1,https://www.bls.gov/news.release/archives/cpi_03122025.pdf
+2025-03-19,23:30,FOMC,US,"FOMC statement (Mar 18-19 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250319a.htm
+2025-04-09,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Apr 7-9, 2025)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR61C1724B25DB7646DFB49022F184DF3766.PDF
+2025-04-10,18:00,US_CPI,US,US CPI release (March 2025 data),1,https://www.bls.gov/news.release/archives/cpi_04102025.pdf
+2025-04-15,16:00,INDIA_CPI,IN,India CPI release (Mar 2025 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_15Apr25.pdf
+2025-05-07,23:30,FOMC,US,FOMC statement (May 6-7 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250507a.htm
+2025-05-13,16:00,INDIA_CPI,IN,India CPI release (Apr 2025 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_13May25.pdf
+2025-05-13,18:00,US_CPI,US,US CPI release (April 2025 data),1,https://www.bls.gov/news.release/archives/cpi_05132025.pdf
+2025-05-30,16:00,INDIA_GDP,IN,India GDP release (Q4 FY2024-25 and Provisional Estimates FY2024-25),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2132688
+2025-06-06,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Jun 4-6, 2025)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR4894AE68CD2090049E59CE684ED07792E4E.PDF
+2025-06-11,18:00,US_CPI,US,US CPI release (May 2025 data),1,https://www.bls.gov/news.release/archives/cpi_06112025.pdf
+2025-06-12,16:00,INDIA_CPI,IN,India CPI release (May 2025 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_12Jun25.pdf
+2025-06-18,23:30,FOMC,US,"FOMC statement (Jun 17-18 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250618a.htm
+2025-07-14,16:00,INDIA_CPI,IN,India CPI release (Jun 2025 data),1,https://mospi.gov.in/sites/default/files/press_release/CPI_PR_14Jun25.pdf
+2025-07-15,18:00,US_CPI,US,US CPI release (June 2025 data),1,https://www.bls.gov/news.release/archives/cpi_07152025.pdf
+2025-07-30,23:30,FOMC,US,FOMC statement (Jul 29-30 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250730a.htm
+2025-08-06,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Aug 4-6, 2025)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR84135FBEA1DD00D4D5BA6DA6CB3A94539C6.PDF
+2025-08-12,16:00,INDIA_CPI,IN,India CPI release (Jul 2025 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2155476
+2025-08-12,18:00,US_CPI,US,US CPI release (July 2025 data),1,https://www.bls.gov/news.release/archives/cpi_08122025.pdf
+2025-08-29,16:00,INDIA_GDP,IN,India GDP release (Q1 FY2025-26),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2161834
+2025-09-11,18:00,US_CPI,US,US CPI release (August 2025 data),1,https://www.bls.gov/news.release/archives/cpi_09112025.pdf
+2025-09-12,16:00,INDIA_CPI,IN,India CPI release (Aug 2025 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2165974
+2025-09-17,23:30,FOMC,US,"FOMC statement (Sep 16-17 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20250917a.htm
+2025-10-01,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Sep 29-Oct 1, 2025)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1216AA76708ADDD44FCFB57ABA32DC5BBEE0.PDF
+2025-10-13,16:00,INDIA_CPI,IN,India CPI release (Sep 2025 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2178447
+2025-10-24,18:00,US_CPI,US,US CPI release (September 2025 data; delayed by 2025 US government shutdown),1,https://www.bls.gov/news.release/archives/cpi_10242025.pdf
+2025-10-29,23:30,FOMC,US,FOMC statement (Oct 28-29 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20251029a.htm
+2025-11-12,16:00,INDIA_CPI,IN,India CPI release (Oct 2025 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2189186
+2025-11-28,16:00,INDIA_GDP,IN,India GDP release (Q2 FY2025-26),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2195851
+2025-12-05,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Dec 3-5, 2025)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR16331051154700094ACFB40DE08AE141531C.PDF
+2025-12-11,00:30,FOMC,US,"FOMC statement (Dec 9-10 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20251210a.htm
+2025-12-12,16:00,INDIA_CPI,IN,India CPI release (Nov 2025 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2202940
+2025-12-18,19:00,US_CPI,US,"US CPI release (November 2025 data; delayed by 2025 US government shutdown, Oct 2025 CPI not published)",1,https://www.bls.gov/news.release/archives/cpi_12182025.pdf
+2026-01-12,16:00,INDIA_CPI,IN,India CPI release (Dec 2025 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2213736
+2026-01-13,19:00,US_CPI,US,US CPI release (December 2025 data),1,https://www.bls.gov/news.release/archives/cpi_01132026.pdf
+2026-01-29,00:30,FOMC,US,FOMC statement (Jan 27-28 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20260128a.htm
+2026-02-01,11:00,UNION_BUDGET,IN,Union Budget 2026-27 (presented on a Sunday),1,https://www.indiabudget.gov.in/doc/Budget_Speech.pdf
+2026-02-06,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Feb 4-6, 2026)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR20530D3EAF28B417497981BA800A7B3C0DCC.PDF
+2026-02-12,16:00,INDIA_CPI,IN,India CPI release (Jan 2026; first release of new base-2024 series data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2227012
+2026-02-13,19:00,US_CPI,US,US CPI release (January 2026 data),1,https://www.bls.gov/news.release/archives/cpi_02132026.pdf
+2026-02-27,16:00,INDIA_GDP,IN,India GDP release (Q3 FY2025-26 and Second Advance Estimates FY2025-26; first release of new base 2022-23 series),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2233518
+2026-03-11,18:00,US_CPI,US,US CPI release (February 2026 data),1,https://www.bls.gov/news.release/archives/cpi_03112026.pdf
+2026-03-12,16:00,INDIA_CPI,IN,India CPI release (Feb 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2238889
+2026-03-18,23:30,FOMC,US,"FOMC statement (Mar 17-18 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20260318a.htm
+2026-04-08,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Apr 6-8, 2026)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR36179ED854C2504530A4E69A95E76CF144.PDF
+2026-04-10,18:00,US_CPI,US,US CPI release (March 2026 data),1,https://www.bls.gov/news.release/archives/cpi_04102026.pdf
+2026-04-13,16:00,INDIA_CPI,IN,India CPI release (Mar 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2251519
+2026-04-29,23:30,FOMC,US,FOMC statement (Apr 28-29 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20260429a.htm
+2026-05-12,16:00,INDIA_CPI,IN,India CPI release (Apr 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2260251
+2026-05-12,18:00,US_CPI,US,US CPI release (April 2026 data),1,https://www.bls.gov/news.release/archives/cpi_05122026.pdf
+2026-06-05,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Jun 3-5, 2026)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR3855508EB4A59FF46F9B57BBA200AA250B8.PDF
+2026-06-05,16:00,INDIA_GDP,IN,India GDP release (Q4 FY2025-26 and Provisional Estimates FY2025-26),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2269286
+2026-06-10,18:00,US_CPI,US,US CPI release (May 2026 data),1,https://www.bls.gov/news.release/archives/cpi_06102026.pdf
+2026-06-12,16:00,INDIA_CPI,IN,India CPI release (May 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2272112
+2026-06-17,23:30,FOMC,US,"FOMC statement (Jun 16-17 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20260617a.htm
+2026-07-13,16:00,INDIA_CPI,IN,India CPI release (Jun 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2284125
+2026-07-14,18:00,US_CPI,US,US CPI release (June 2026 data),1,https://www.bls.gov/news.release/archives/cpi_07142026.pdf
+2026-07-29,23:30,FOMC,US,FOMC statement (Jul 28-29 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20260729a.htm
+2026-08-05,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Aug 3-5, 2026)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR80907599DE5FD164918A49085C9D6270116.PDF
+2026-08-12,16:00,INDIA_CPI,IN,India CPI release (Jul 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2298247
+2026-08-12,18:00,US_CPI,US,US CPI release (July 2026 data),1,https://www.bls.gov/news.release/archives/cpi_08122026.pdf
+2026-08-31,16:00,INDIA_GDP,IN,India GDP release (Q1 FY2026-27),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2304949
+2026-09-11,18:00,US_CPI,US,US CPI release (August 2026 data),1,https://www.bls.gov/news.release/archives/cpi_09112026.pdf
+2026-09-14,16:00,INDIA_CPI,IN,India CPI release (Aug 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2310058
+2026-09-16,23:30,FOMC,US,"FOMC statement (Sep 15-16 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm
+2026-10-07,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Oct 5-7, 2026)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR1264BEFCD8B9DE724239B1746EC9020C02AF.PDF
+2026-10-12,16:00,INDIA_CPI,IN,India CPI release (Sep 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2322244
+2026-10-14,18:00,US_CPI,US,US CPI release (September 2026 data),1,https://www.bls.gov/news.release/archives/cpi_10142026.pdf
+2026-10-28,23:30,FOMC,US,FOMC statement (Oct 27-28 meeting),1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm
+2026-11-10,19:00,US_CPI,US,US CPI release (October 2026 data),1,https://www.bls.gov/news.release/archives/cpi_11102026.pdf
+2026-11-12,16:00,INDIA_CPI,IN,India CPI release (Oct 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2335416
+2026-11-30,16:00,INDIA_GDP,IN,India GDP release (Q2 FY2026-27),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2343758
+2026-12-04,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Dec 2-4, 2026)",1,https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR163843FDA98975D54FE597ED30D1060FD5BF.PDF
+2026-12-10,00:30,FOMC,US,"FOMC statement (Dec 8-9 meeting, with SEP)",1,https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm
+2026-12-10,19:00,US_CPI,US,US CPI release (November 2026 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2026-12-14,16:00,INDIA_CPI,IN,India CPI release (Nov 2026 data),1,https://www.pib.gov.in/PressReleasePage.aspx?PRID=2349348
+2027-01-12,16:00,INDIA_CPI,IN,"India CPI release (Dec 2026 data; planned date in MoSPI Advance Release Calendar 2026-27, time assumed from current practice)",1,https://www.mospi.gov.in/uploads/documents/releaseCalender/1796812454321-ARC%202026-27%20updated%20till%20November%202026.pdf
+2027-01-13,19:00,US_CPI,US,US CPI release (December 2026 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-01-28,00:30,FOMC,US,FOMC statement (Jan 26-27 meeting; tentative),1,https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+2027-02-05,10:00,RBI_MPC,IN,"RBI MPC decision (meeting Feb 3-5, 2027; scheduled)",1,https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=62422
+2027-02-11,19:00,US_CPI,US,US CPI release (January 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-02-12,16:00,INDIA_CPI,IN,"India CPI release (Jan 2027 data; planned date in MoSPI Advance Release Calendar 2026-27, time assumed from current practice)",1,https://www.mospi.gov.in/uploads/documents/releaseCalender/1796812454321-ARC%202026-27%20updated%20till%20November%202026.pdf
+2027-02-26,16:00,INDIA_GDP,IN,"India GDP release (Q3 FY2026-27 and Second Advance Estimates FY2026-27; planned date in MoSPI Advance Release Calendar 2026-27, time assumed from current practice)",1,https://www.mospi.gov.in/uploads/documents/releaseCalender/1796812454321-ARC%202026-27%20updated%20till%20November%202026.pdf
+2027-03-10,19:00,US_CPI,US,US CPI release (February 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-03-12,16:00,INDIA_CPI,IN,"India CPI release (Feb 2027 data; planned date in MoSPI Advance Release Calendar 2026-27, time assumed from current practice)",1,https://www.mospi.gov.in/uploads/documents/releaseCalender/1796812454321-ARC%202026-27%20updated%20till%20November%202026.pdf
+2027-03-17,23:30,FOMC,US,"FOMC statement (Mar 16-17 meeting, SEP planned; tentative)",1,https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+2027-04-13,18:00,US_CPI,US,US CPI release (March 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-04-28,23:30,FOMC,US,FOMC statement (Apr 27-28 meeting; tentative),1,https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+2027-05-12,18:00,US_CPI,US,US CPI release (April 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-06-09,23:30,FOMC,US,"FOMC statement (Jun 8-9 meeting, SEP planned; tentative)",1,https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+2027-06-10,18:00,US_CPI,US,US CPI release (May 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-07-14,18:00,US_CPI,US,US CPI release (June 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-07-28,23:30,FOMC,US,FOMC statement (Jul 27-28 meeting; tentative),1,https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+2027-08-11,18:00,US_CPI,US,US CPI release (July 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-09-14,18:00,US_CPI,US,US CPI release (August 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-09-15,23:30,FOMC,US,"FOMC statement (Sep 14-15 meeting, SEP planned; tentative)",1,https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+2027-10-14,18:00,US_CPI,US,US CPI release (September 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-10-27,23:30,FOMC,US,FOMC statement (Oct 26-27 meeting; tentative; Fed lists it as a Monetary Policy Strategy Meeting),1,https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+2027-11-10,19:00,US_CPI,US,US CPI release (October 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm
+2027-11-18,00:30,FOMC,US,"FOMC statement (Nov 16-17 meeting, SEP planned; tentative)",1,https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+2027-12-10,19:00,US_CPI,US,US CPI release (November 2027 data; BLS schedule),1,https://www.bls.gov/schedule/news_release/cpi.htm

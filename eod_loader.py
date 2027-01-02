@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import functools
 import io
 import math
 import os
@@ -298,7 +299,7 @@ def connect() -> sqlite3.Connection:
     # FULL sync so that a committed session survives a power cut.
     conn.execute("PRAGMA synchronous=FULL")
     conn.execute("PRAGMA busy_timeout=10000")
-    conn.executescript(SCHEMA + EXTRAS_SCHEMA)
+    conn.executescript(SCHEMA + EXTRAS_SCHEMA + DAILY_SCHEMA + MACRO_SCHEMA)
     conn.commit()
     return conn
 
@@ -1543,6 +1544,420 @@ def sync_constituents(conn, today: dt.date) -> str:
 # --- Run ---
 
 
+# --- More NSE daily files: SLB, short selling, surveillance, 52-week, price bands, P/E, MTF ---
+
+SLB_BHAV = "https://nsearchives.nseindia.com/archives/slbs/bhavcopy/SLBM_BC_{:%d%m%Y}.DAT"
+SLB_OPEN = "https://nsearchives.nseindia.com/archives/slbs/open_pos/slb_openpos_{:%d%m%Y}.csv"
+SHORT_SELLING = "https://nsearchives.nseindia.com/archives/equities/shortSelling/shortselling_{:%d%m%Y}.csv"
+SURVEILLANCE = "https://nsearchives.nseindia.com/content/cm/REG_IND{:%d%m%y}.csv"
+WEEK52 = "https://nsearchives.nseindia.com/content/CM_52_wk_High_low_{:%d%m%Y}.csv"
+PRICE_BANDS = "https://nsearchives.nseindia.com/content/equities/sec_list_{:%d%m%Y}.csv"
+PE_RATIO = "https://nsearchives.nseindia.com/content/equities/peDetail/PE_{:%d%m%y}.csv"
+MTF = "https://nsearchives.nseindia.com/content/equities/mrg_trading_{:%d%m%y}.zip"
+INDEX_CLOSE = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{:%d%m%Y}.csv"
+BOARD_MEETINGS = "https://www.nseindia.com/api/corporate-board-meetings?index=equities&from_date={:%d-%m-%Y}&to_date={:%d-%m-%Y}"
+EVENT_CALENDAR = "https://www.nseindia.com/api/event-calendar?index=equities"
+PLEDGE = "https://www.nseindia.com/api/corporate-pledgedata?index=equities"
+EQUITY_LIST = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
+PLEDGE_EVERY_DAYS = int(os.getenv("EOD_PLEDGE_EVERY_DAYS", "7"))
+WEEK52_SERIES = ("EQ", "BE")
+DAILY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS slb_bhav(
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    series TEXT NOT NULL,
+    expiry TEXT NOT NULL,
+    prev_close REAL, open REAL, high REAL, low REAL, close REAL,
+    qty INTEGER, value REAL,
+    range_high REAL, range_low REAL,
+    trades INTEGER,
+    PRIMARY KEY(trade_date, symbol, series)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS slb_open_pos(
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    series TEXT NOT NULL,
+    expiry TEXT,
+    open_qty INTEGER NOT NULL,
+    PRIMARY KEY(trade_date, symbol, series)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS short_selling(
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    qty INTEGER NOT NULL,
+    PRIMARY KEY(trade_date, symbol)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS surveillance(
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    series TEXT NOT NULL,
+    measure TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY(trade_date, symbol, series, measure)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS week52(
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    series TEXT NOT NULL,
+    high REAL, high_date TEXT,
+    low REAL, low_date TEXT,
+    PRIMARY KEY(trade_date, symbol, series)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS price_bands(
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    series TEXT NOT NULL,
+    band TEXT NOT NULL,
+    PRIMARY KEY(trade_date, symbol, series)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS pe_ratio(
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    pe REAL,
+    adjusted_pe REAL,
+    PRIMARY KEY(trade_date, symbol)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS mtf(
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    qty INTEGER,
+    amount_lakh REAL,
+    PRIMARY KEY(trade_date, symbol)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS index_close(
+    trade_date TEXT NOT NULL,
+    index_name TEXT NOT NULL,
+    open REAL, high REAL, low REAL, close REAL NOT NULL,
+    change_pct REAL,
+    volume INTEGER,
+    turnover_cr REAL,
+    pe REAL, pb REAL, div_yield REAL,
+    PRIMARY KEY(trade_date, index_name)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS corp_calendar(
+    symbol TEXT NOT NULL,
+    event_date TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    description TEXT,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    PRIMARY KEY(symbol, event_date, purpose)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_corp_calendar_date ON corp_calendar(event_date);
+CREATE TABLE IF NOT EXISTS shareholding(
+    shp_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    company TEXT,
+    total_shares INTEGER,
+    promoter_shares INTEGER,
+    public_shares INTEGER,
+    promoter_pct REAL,
+    free_float_pct REAL,
+    pledged_shares INTEGER,
+    pledged_pct_total REAL,
+    pledged_pct_promoter REAL,
+    broadcast TEXT,
+    fetched TEXT NOT NULL,
+    PRIMARY KEY(shp_date, symbol)
+) WITHOUT ROWID;
+"""
+
+
+def _dated_text(url: str) -> str | None:
+    """Text of a dated NSE file (the first member of a zip); None when NSE has no file.
+
+    NSE answers a missing file with 404, or with a redirect to its 404 page on another domain, which is
+    not followed."""
+    response = requests.get(url, headers=UA, timeout=30, allow_redirects=False)
+    if response.status_code == 404 or 300 <= response.status_code < 400:
+        return None
+    response.raise_for_status()
+    content = response.content
+    if content[:4] == b"PK\x03\x04":
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                content = archive.read(archive.namelist()[0])
+        except (zipfile.BadZipFile, IndexError) as exc:
+            raise ValueError(f"{url} is not a readable zip") from exc
+    if content.lstrip()[:15].lower().startswith(b"<!doctype html"):
+        return None  # NSE answers some missing files with its HTML error page
+    return content.decode("utf-8-sig", "replace")
+
+
+def _replace_day(conn, table: str, dataset: str, iso: str, rows: list[tuple], date_col: str = "trade_date") -> int:
+    with conn:
+        conn.execute(f"DELETE FROM {table} WHERE {date_col}=?", (iso,))
+        if rows:
+            conn.executemany(f"INSERT OR REPLACE INTO {table} VALUES({','.join('?' * len(rows[0]))})", rows)
+    return len(rows)
+
+
+def parse_slb_bhav(text: str, day: dt.date) -> list[tuple]:
+    """SLBM_BC rows: NSE publishes no header. The fields are name, symbol, series, expiry, a flag,
+    previous close, open, high, low, close (lending fee in rupees per share), a blank, quantity, value,
+    the day's price range (high, low: every trade lies inside it), trade date and number of trades."""
+    rows = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        p = [x.strip() for x in line.split(",")]
+        if len(p) != 17 or parse_trade_date(p[15]) != day.isoformat() or not p[1]:
+            raise ValueError(f"SLB bhavcopy line unreadable for {day}: {line[:120]!r}")
+        rows.append((day.isoformat(), p[1].upper(), p[2].upper(), parse_trade_date(p[3]) or p[3],
+                     *(number(v) for v in p[5:10]), number(p[11], int), number(p[12]), number(p[13]), number(p[14]),
+                     number(p[16], int)))
+    return rows
+
+
+def parse_slb_open(text: str, day: dt.date) -> list[tuple]:
+    rows = []
+    for item in read_csv(text):
+        symbol, qty = (item.get("Security") or "").upper(), number(item.get("Outstanding Quantity at the end of the day"), int)
+        if not symbol or qty is None:
+            raise ValueError(f"SLB open position row unreadable for {day}: {item}")
+        rows.append((day.isoformat(), symbol, (item.get("Series") or "").upper(), parse_trade_date(item.get("Exp Dt", "")), qty))
+    return rows
+
+
+def parse_short_selling(text: str) -> list[tuple]:
+    """(trade date, symbol, quantity); the file of day D reports the trades of the previous day."""
+    total: dict[tuple[str, str], int] = {}
+    for item in read_csv(text):
+        iso, symbol = parse_trade_date(item.get("Trade Date", "")), (item.get("Symbol Name") or "").upper()
+        qty = number(item.get("Quantity"), int)
+        if not iso or not symbol or qty is None:
+            raise ValueError(f"short selling row unreadable: {item}")
+        total[(iso, symbol)] = total.get((iso, symbol), 0) + qty
+    return [(iso, symbol, qty) for (iso, symbol), qty in sorted(total.items())]
+
+
+def parse_surveillance(text: str, day: dt.date) -> list[tuple]:
+    """Only the measures that apply: NSE writes 100 (or nothing) for "not applicable"."""
+    rows = []
+    for item in read_csv(text):
+        symbol, series = (item.get("Symbol") or "").upper(), (item.get("Series") or "").upper()
+        if not symbol:
+            continue
+        for measure, value in item.items():
+            if measure in ("ScripCode", "Symbol", "Series", "Nse Exclusive", "Status") or measure.startswith("Filler"):
+                continue
+            if value and value != "100":
+                rows.append((day.isoformat(), symbol, series, measure, value))
+    if not rows and "Symbol" not in text[:200]:
+        raise ValueError(f"surveillance file for {day} has no Symbol column")
+    return rows
+
+
+def parse_week52(text: str, day: dt.date) -> list[tuple]:
+    lines = text.splitlines()
+    header = next((i for i, line in enumerate(lines[:10]) if line.replace('"', "").startswith("SYMBOL,")), None)
+    effective = next((parse_trade_date(line.replace('"', "").split("for", 1)[1].strip()) for line in lines[:5]
+                      if "Effective for" in line), None)
+    if header is None or effective != day.isoformat():
+        raise ValueError(f"52-week file for {day} has no header or is effective for {effective}")
+    rows = []
+    for item in read_csv("\n".join(lines[header:])):
+        series = (item.get("SERIES") or "").upper()
+        if series not in WEEK52_SERIES:
+            continue
+        high, low = number(item.get("Adjusted_52_Week_High")), number(item.get("Adjusted_52_Week_Low"))
+        if high is None and low is None:
+            continue
+        rows.append((day.isoformat(), (item.get("SYMBOL") or "").upper(), series, high,
+                     parse_trade_date(item.get("52_Week_High_Date", "")), low, parse_trade_date(item.get("52_Week_Low_DT", ""))))
+    return rows
+
+
+def parse_price_bands(text: str, day: dt.date) -> list[tuple]:
+    return [(day.isoformat(), (i.get("Symbol") or "").upper(), (i.get("Series") or "").upper(), i.get("Band") or "")
+            for i in read_csv(text) if i.get("Symbol") and i.get("Band")]
+
+
+def parse_pe(text: str, day: dt.date) -> list[tuple]:
+    return [(day.isoformat(), (i.get("SYMBOL") or "").upper(), number(i.get("SYMBOL P/E")), number(i.get("ADJUSTED P/E")))
+            for i in read_csv(text) if i.get("SYMBOL")]
+
+
+def parse_mtf(text: str, day: dt.date) -> list[tuple]:
+    """Scrip-wise margin trading funding: the table after the "Symbol,Name,..." line."""
+    lines = text.splitlines()
+    stamp = re.search(r"Reporting date\s+(\d{2}-[A-Za-z]{3}-\d{4})", lines[0] if lines else "")
+    if not stamp or parse_trade_date(stamp.group(1)) != day.isoformat():
+        raise ValueError(f"MTF file for {day} reports {stamp.group(1) if stamp else 'no date'}")
+    header = next((i for i, line in enumerate(lines) if line.startswith("Symbol,Name,")), None)
+    if header is None:
+        raise ValueError(f"MTF file for {day} has no scrip table")
+    rows = []
+    for item in csv.reader(lines[header + 1:]):
+        if len(item) >= 4 and item[0].strip():
+            rows.append((day.isoformat(), item[0].strip().upper(), number(item[2], int), number(item[3])))
+    return rows
+
+
+def parse_index_close(text: str, day: dt.date) -> list[tuple]:
+    """Every NSE index of the day (NIFTY 50, NIFTY50 Equal Weight, sectors, India VIX ...); "-" is NULL."""
+    rows = []
+    for item in read_csv(text):
+        name, close = item.get("Index Name") or "", number(item.get("Closing Index Value"))
+        stamp = item.get("Index Date") or ""
+        try:
+            iso = dt.datetime.strptime(stamp, "%d-%m-%Y").date().isoformat()
+        except ValueError:
+            iso = None
+        if not name or close is None or iso != day.isoformat():
+            raise ValueError(f"index close row unreadable for {day}: {item}")
+        rows.append((iso, name, number(item.get("Open Index Value")), number(item.get("High Index Value")),
+                     number(item.get("Low Index Value")), close, number(item.get("Change(%)")), number(item.get("Volume"), int),
+                     number(item.get("Turnover (Rs. Cr.)")), number(item.get("P/E")), number(item.get("P/B")),
+                     number(item.get("Div Yield"))))
+    if len(rows) < 20:
+        raise ValueError(f"index close file for {day} has {len(rows)} indices")
+    return rows
+
+
+# Dataset, URL, parser, table. The parser gets (text, day); short selling reports the previous day.
+DAILY_FILES = (
+    ("slb_bhav", SLB_BHAV, parse_slb_bhav, "slb_bhav"),
+    ("slb_open_pos", SLB_OPEN, parse_slb_open, "slb_open_pos"),
+    ("short_selling", SHORT_SELLING, None, "short_selling"),
+    ("surveillance", SURVEILLANCE, parse_surveillance, "surveillance"),
+    ("week52", WEEK52, parse_week52, "week52"),
+    ("price_bands", PRICE_BANDS, parse_price_bands, "price_bands"),
+    ("pe_ratio", PE_RATIO, parse_pe, "pe_ratio"),
+    ("mtf", MTF, parse_mtf, "mtf"),
+    ("index_close", INDEX_CLOSE, parse_index_close, "index_close"),
+)
+
+
+def sync_daily_file(conn, dataset: str, url: str, parser, table: str, day: dt.date) -> int | str:
+    text = _dated_text(url.format(day))
+    if text is None:
+        return "not published yet"
+    iso = day.isoformat()
+    if parser is None:  # short selling: stored under the trade dates inside the file
+        rows = parse_short_selling(text)
+        with conn:
+            for trade_date in {r[0] for r in rows}:
+                conn.execute("DELETE FROM short_selling WHERE trade_date=?", (trade_date,))
+            conn.executemany("INSERT INTO short_selling VALUES(?,?,?)", rows)
+            _mark(conn, dataset, iso, len(rows))
+        return len(rows)
+    rows = parser(text, day)
+    count = _replace_day(conn, table, dataset, iso, rows)
+    with conn:
+        _mark(conn, dataset, iso, count)
+    return count
+
+
+def _api_json(url: str):
+    session = requests.Session()
+    session.headers.update({**UA, "Accept": "application/json"})
+    response = session.get(url, timeout=60)
+    response.raise_for_status()
+    return response.json()
+
+
+def sync_corp_calendar(conn, today: dt.date) -> str:
+    """Upcoming board meetings (results, dividends, fund raising) for the next 90 days, from NSE's event
+    calendar and its board-meeting list; an event seen again keeps its first_seen date."""
+    items = []
+    for item in _api_json(EVENT_CALENDAR) or []:
+        items.append((item.get("symbol"), item.get("date"), item.get("purpose"), item.get("bm_desc")))
+    for item in _api_json(BOARD_MEETINGS.format(today, today + dt.timedelta(days=90))) or []:
+        items.append((item.get("bm_symbol"), item.get("bm_date"), item.get("bm_purpose"), item.get("bm_desc")))
+    iso = today.isoformat()
+    rows = {}
+    for symbol, date, purpose, desc in items:
+        event = parse_trade_date(date or "")
+        if symbol and event and purpose:
+            rows[(symbol.upper(), event, purpose.strip())] = (desc or "")[:500] or None
+    if not rows:
+        raise ValueError("NSE event calendar and board meetings are both empty")
+    with conn:
+        conn.executemany(
+            "INSERT INTO corp_calendar VALUES(?,?,?,?,?,?) ON CONFLICT(symbol, event_date, purpose) DO UPDATE SET "
+            "description=excluded.description, last_seen=excluded.last_seen",
+            [(*key, desc, iso, iso) for key, desc in rows.items()],
+        )
+    results = sum("result" in k[2].lower() for k in rows)
+    return f"{len(rows)} events ({results} results) {min(k[1] for k in rows)} to {max(k[1] for k in rows)}"
+
+
+def _company_key(name: str) -> str:
+    name = re.sub(r"[^a-z0-9]+", " ", (name or "").lower())
+    name = re.sub(r"\b(limited|ltd|the)\b", " ", name)
+    return " ".join(name.split())
+
+
+def sync_shareholding(conn, today: dt.date) -> str | None:
+    """Promoter holding, public holding (free float) and pledge of every company from NSE's pledge list,
+    at most every EOD_PLEDGE_EVERY_DAYS days. NSE names companies only; symbols come from EQUITY_L.csv."""
+    last = conn.execute("SELECT MAX(fetched) FROM shareholding").fetchone()[0]
+    if last and (today - dt.date.fromisoformat(last)).days < PLEDGE_EVERY_DAYS:
+        return None
+    response = get(EQUITY_LIST)
+    response.raise_for_status()
+    by_name = {}
+    for item in read_csv(_text(response)):
+        if (item.get("SERIES") or "").upper() in ("EQ", "BE", "BZ", "SM", "ST"):
+            by_name.setdefault(_company_key(item.get("NAME OF COMPANY", "")), item.get("SYMBOL", "").upper())
+    data = (_api_json(PLEDGE) or {}).get("data") or []
+    rows, unmapped = [], 0
+    for item in data:
+        symbol = by_name.get(_company_key(item.get("comName", "")))
+        shp = parse_trade_date(item.get("shp") or "")
+        if not symbol or not shp:
+            unmapped += 1
+            continue
+        total, promoter = number(item.get("totIssuedShares"), int), number(item.get("totPromoterHolding"), int)
+        public, pledged = number(item.get("totPublicHolding"), int), number(item.get("numSharesPledged"), int)
+        rows.append((shp, symbol, item.get("comName"), total, promoter, public, number(item.get("percPromoterHolding")),
+                     round(public / total * 100, 3) if total and public is not None else None, pledged,
+                     number(item.get("percSharesPledged")),
+                     round(pledged / promoter * 100, 3) if promoter and pledged is not None else None,
+                     item.get("broadcastDt"), today.isoformat()))
+    if len(rows) < 100:
+        raise ValueError(f"only {len(rows)} companies mapped to symbols ({unmapped} unmapped)")
+    with conn:
+        conn.executemany(f"INSERT OR REPLACE INTO shareholding VALUES({','.join('?' * 13)})", rows)
+    return f"{len(rows)} companies, {unmapped} names without an NSE symbol"
+
+
+MACRO_EVENTS_CSV = Path(os.getenv("MACRO_EVENTS_CSV", BASE / "macro_events.csv"))
+MACRO_SCHEMA = """
+CREATE TABLE IF NOT EXISTS macro_events(
+    date_ist TEXT NOT NULL,
+    time_ist TEXT NOT NULL,
+    event TEXT NOT NULL,
+    country TEXT NOT NULL,
+    description TEXT,
+    scheduled INTEGER NOT NULL,
+    source_url TEXT,
+    PRIMARY KEY(date_ist, time_ist, event)
+) WITHOUT ROWID;
+"""
+
+
+def sync_macro_events(conn) -> str:
+    """Copy macro_events.csv (RBI MPC, Union Budget, FOMC, US and India CPI, India GDP; dates and times
+    in IST, each with its official source) into the macro_events table. The CSV is kept by hand: add
+    the new year's dates when RBI, the Fed, BLS and MoSPI publish them."""
+    with open(MACRO_EVENTS_CSV, encoding="utf-8") as handle:
+        items = list(csv.DictReader(handle))
+    rows = []
+    for item in items:
+        day, clock = item.get("date_ist", ""), item.get("time_ist", "")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or not re.fullmatch(r"\d{2}:\d{2}", clock) or not item.get("event"):
+            raise ValueError(f"macro_events.csv row unreadable: {item}")
+        dt.date.fromisoformat(day)
+        rows.append((day, clock, item["event"], item.get("country") or "", item.get("description") or None,
+                     int(item.get("scheduled") or 1), item.get("source_url") or None))
+    with conn:
+        conn.execute("DELETE FROM macro_events")
+        conn.executemany("INSERT OR REPLACE INTO macro_events VALUES(?,?,?,?,?,?,?)", rows)
+    return f"{len(rows)} events, {rows[0][0] if rows else '-'} to {rows[-1][0] if rows else '-'}"
+
+
 def sync_extras(sessions: int | None = None) -> list[str]:
     """Fill every dataset; return the failures (printed too). Never raises for a dataset's failure."""
     sessions = sessions or int(os.getenv("EOD_EXTRAS_SESSIONS", "5"))
@@ -1550,9 +1965,9 @@ def sync_extras(sessions: int | None = None) -> list[str]:
     today = dt.datetime.now(IST).date()
     failures = []
 
-    def step(name, fn, *args):
+    def step(name, fn, *args, **kwargs):
         try:
-            result = fn(*args)
+            result = fn(*args, **kwargs)
             if result is not None:
                 print(f"[EOD+] {name}: {result}")
         except Exception as exc:  # noqa: BLE001 - one dataset never stops the others
@@ -1560,19 +1975,24 @@ def sync_extras(sessions: int | None = None) -> list[str]:
             print(f"[EOD+] {name} FAILED: {type(exc).__name__}: {exc}")
 
     try:
+        step("macro events", sync_macro_events, conn)
         step("F&O ban", sync_ban, conn)
         step("FII/DII", sync_fii_dii, conn)
         step("deals", sync_deals, conn)
         step("index lists", sync_constituents, conn, today)
+        step("results calendar", sync_corp_calendar, conn, today)
+        step("shareholding/pledge", sync_shareholding, conn, today)
         days = [row[0] for row in conn.execute(
             "SELECT trade_date FROM fo_sessions WHERE complete=1 ORDER BY trade_date DESC LIMIT ?", (sessions,))]
         datasets = [("fo_mwpl", sync_mwpl), ("fo_participant", sync_participant)]
         if OPTIONS != "off":
             datasets.append(("fo_options", sync_options))
+        for name, url, parser, table in DAILY_FILES:
+            datasets.append((name, functools.partial(sync_daily_file, dataset=name, url=url, parser=parser, table=table)))
         for dataset, fn in datasets:
             done = {row[0] for row in conn.execute("SELECT trade_date FROM extras_sessions WHERE dataset=?", (dataset,))}
             for iso in sorted(set(days) - done):
-                step(f"{dataset} {iso}", fn, conn, dt.date.fromisoformat(iso))
+                step(f"{dataset} {iso}", fn, conn, day=dt.date.fromisoformat(iso))
                 time.sleep(1)
     finally:
         conn.close()

@@ -64,7 +64,8 @@ if [[ "$ACTION" == "uninstall" ]]; then
   for suffix in \
     recorder.timer recorder.service api.service finalize.timer finalize.service \
     archive.timer archive.service eod.timer eod.service \
-    report.timer report.service watch.timer watch.service notify@.service; do
+    report.timer report.service watch.timer watch.service notify@.service \
+    preopen.timer preopen.service; do
     systemctl disable --now "$UNIT-$suffix" 2>/dev/null || true
     rm -f "$SYSTEMD_DIR/$UNIT-$suffix"
   done
@@ -270,6 +271,47 @@ Unit=$UNIT-recorder.service
 WantedBy=timers.target
 EOF
 
+if [[ "$SRC" == "kotak" ]]; then
+  # Pre-open (09:00-09:15) in its own file, with its own login beside the recorder.
+  mkdir -p "$BASE/full_depth_data/kotak/preopen"
+  chown "$RUN_UID:$RUN_GID" "$BASE/full_depth_data/kotak/preopen"
+  cat >"$SYSTEMD_DIR/$UNIT-preopen.service" <<EOF
+[Unit]
+Description=kotak pre-open (09:00-09:15) recorder
+After=network-online.target time-sync.target
+Wants=network-online.target
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+User=$RUN_UID
+Group=$RUN_GID
+WorkingDirectory=$BASE
+EnvironmentFile=$ENV_FILE
+ExecStart=$PY -u $BASE/kotak_preopen.py
+KillSignal=SIGINT
+TimeoutStopSec=60
+# Ends by itself at 09:15; never runs into the session.
+RuntimeMaxSec=1500
+Restart=on-failure
+RestartSec=20
+RestartPreventExitStatus=78
+NoNewPrivileges=true
+UMask=0027
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=$BASE/full_depth_data/kotak/preopen
+EOF
+  cat >"$SYSTEMD_DIR/$UNIT-preopen.timer" <<EOF
+[Timer]
+OnCalendar=*-*-* 08:55:00 Asia/Kolkata
+Unit=$UNIT-preopen.service
+
+[Install]
+WantedBy=timers.target
+EOF
+fi
+
 cat >"$SYSTEMD_DIR/$UNIT-api.service" <<EOF
 [Unit]
 Description=$SRC authenticated read-only data API
@@ -444,6 +486,9 @@ systemctl enable "$UNIT-api.service"
 systemctl enable --now \
   "$UNIT-recorder.timer" "$UNIT-finalize.timer" "$UNIT-archive.timer" "$UNIT-eod.timer" \
   "$UNIT-report.timer" "$UNIT-watch.timer"
+if [[ "$SRC" == "kotak" ]]; then
+  systemctl enable --now "$UNIT-preopen.timer"
+fi
 # Restart so a reinstall picks up the new env file and bind address.
 systemctl restart "$UNIT-api.service"
 systemctl is-active --quiet "$UNIT-api.service" || {
