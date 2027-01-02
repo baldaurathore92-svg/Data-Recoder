@@ -484,13 +484,18 @@ def sync_options(conn, day: dt.date) -> int | str | None:
     pcr = pcr_rows(rows)
     # Only options with open interest or volume are stored; the PCR is over every listed option.
     kept = [r for r in rows if r[12] > 0 or r[14] > 0]
+    # NSE's first file of the evening can lack the underlying prices (no IV, no ATM). The rows are stored
+    # anyway, and the day is asked again on the next run until the prices are in.
+    priced = sum(1 for r in kept if r[11])
+    complete = bool(kept) and priced * 2 >= len(kept)
     with conn:
         conn.execute("DELETE FROM fo_options WHERE trade_date=?", (day.isoformat(),))
         conn.execute("DELETE FROM fo_pcr WHERE trade_date=?", (day.isoformat(),))
         conn.executemany(f"INSERT INTO fo_options VALUES({','.join('?' * 18)})", kept)
         conn.executemany(f"INSERT INTO fo_pcr VALUES({','.join('?' * 12)})", pcr)
-        _mark(conn, "fo_options", day.isoformat(), len(kept))
-    return len(kept)
+        if complete:
+            _mark(conn, "fo_options", day.isoformat(), len(kept))
+    return len(kept) if complete else f"{len(kept)} stored, underlying prices not in NSE's file yet; asked again next run"
 
 
 # --- Index constituents and sectors ---

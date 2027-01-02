@@ -7204,3 +7204,46 @@ def test_eod_loader_runs_extras_even_when_its_sync_fails(monkeypatch):
     monkeypatch.setenv("EOD_EXTRAS", "0")
     eod_loader.main()
     assert ran == [1]
+
+
+def test_option_day_without_underlying_prices_is_stored_and_asked_again(monkeypatch, tmp_path):
+    files = _extras_fixture()
+    good = files["BhavCopy_NSE_FO_0_0_0_20270101_F_0000.csv.zip"]
+    import zipfile
+
+    text = zipfile.ZipFile(io.BytesIO(good)).read("fo.csv").decode().replace(",25275.5,", ",,").replace(",805,", ",,")
+    files["BhavCopy_NSE_FO_0_0_0_20270101_F_0000.csv.zip"] = _zip_bytes("fo.csv", text)
+    ex, seen = _extras_env(monkeypatch, tmp_path, files, fii=[])
+    monkeypatch.setattr(ex, "OPTIONS", "all")
+    ex.run(5)
+    c = sqlite3.connect(tmp_path / "eod.db")
+    assert c.execute("SELECT COUNT(*), COUNT(iv) FROM fo_options").fetchone() == (7, 0)
+    assert c.execute("SELECT COUNT(*) FROM extras_sessions WHERE dataset='fo_options'").fetchone() == (0,)
+    files["BhavCopy_NSE_FO_0_0_0_20270101_F_0000.csv.zip"] = good
+    ex.run(5)
+    assert c.execute("SELECT COUNT(*), COUNT(iv) FROM fo_options").fetchone() == (7, 6)
+    assert c.execute("SELECT COUNT(*) FROM extras_sessions WHERE dataset='fo_options'").fetchone() == (1,)
+    c.close()
+
+
+def test_kotak_reference_price_prefers_the_newest_index_close(monkeypatch, tmp_path):
+    import kotak_recorder
+
+    db = tmp_path / "eod.db"
+    c = sqlite3.connect(db)
+    c.execute("CREATE TABLE fo_futures (trade_date TEXT, symbol TEXT, inst_type TEXT, underlying_close REAL, near_close REAL)")
+    c.execute("CREATE TABLE fo_pcr (trade_date TEXT, symbol TEXT, expiry TEXT, underlying REAL)")
+    c.executemany("INSERT INTO fo_futures VALUES (?,?,?,?,?)", [
+        ("2027-01-01", "NIFTY", "IDF", None, 25388.3), ("2026-12-31", "NIFTY", "IDF", 25309.9, 25369.0)])
+    c.execute("INSERT INTO fo_pcr VALUES ('2027-01-01','NIFTY','',25275.5)")
+    c.commit()
+    monkeypatch.setenv("EOD_DB_PATH", str(db))
+    today = dt.date(2027, 1, 4)
+    assert kotak_recorder.reference_price("NIFTY", today) == 25275.5  # option file's index close
+    c.execute("DELETE FROM fo_pcr")
+    c.commit()
+    assert kotak_recorder.reference_price("NIFTY", today) == 25388.3  # 01-01 future beats the older 31-12 index
+    c.execute("DROP TABLE fo_pcr")
+    c.commit()
+    c.close()
+    assert kotak_recorder.reference_price("NIFTY", today) == 25388.3  # no eod_extras tables yet

@@ -190,21 +190,40 @@ def _strike(row) -> float | None:
 
 
 def reference_price(underlying: str, today: dt.date) -> float | None:
-    """Last closing price of the index before `today`, from data/eod.db (the F&O bhavcopy's underlying)."""
+    """Last closing price of the index before `today`, from data/eod.db.
+
+    The index close of the option bhavcopy (fo_pcr, eod_extras.py) comes first, then the underlying of the
+    futures bhavcopy, then the near future's close (a few tenths of a percent off, when NSE's file had no
+    underlying price yet). Only the latest day is used; a table that does not exist is skipped.
+    """
     import sqlite3
 
     path = os.getenv("EOD_DB_PATH", str(BASE / "data" / "eod.db"))
+    queries = (
+        "SELECT trade_date, underlying FROM fo_pcr WHERE symbol=? AND expiry='' AND underlying>0 AND trade_date<? "
+        "ORDER BY trade_date DESC LIMIT 1",
+        "SELECT trade_date, underlying_close FROM fo_futures WHERE symbol=? AND inst_type='IDF' "
+        "AND underlying_close>0 AND trade_date<? ORDER BY trade_date DESC LIMIT 1",
+        "SELECT trade_date, near_close FROM fo_futures WHERE symbol=? AND inst_type='IDF' AND near_close>0 "
+        "AND trade_date<? ORDER BY trade_date DESC LIMIT 1",
+    )
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
-        row = conn.execute(
-            "SELECT COALESCE(underlying_close, near_close) FROM fo_futures WHERE symbol=? AND inst_type='IDF' "
-            "AND trade_date<? ORDER BY trade_date DESC LIMIT 1",
-            (underlying, today.isoformat()),
-        ).fetchone()
-        conn.close()
     except sqlite3.Error:
         return None
-    return float(row[0]) if row and row[0] else None
+    found = []
+    try:
+        for rank, query in enumerate(queries):
+            try:
+                row = conn.execute(query, (underlying, today.isoformat())).fetchone()
+            except sqlite3.Error:
+                continue
+            if row:
+                found.append((row[0], -rank, float(row[1])))
+    finally:
+        conn.close()
+    # The newest day wins; on the same day the better source.
+    return max(found)[2] if found else None
 
 
 def _option_rows(fo_rows, wanted: dict[str, int], today: dt.date, reference=reference_price) -> list[tuple]:
