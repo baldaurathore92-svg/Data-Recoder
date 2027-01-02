@@ -511,8 +511,8 @@ curl -H "Authorization: Bearer $TOKEN" "$BASE/v1/price-bands?date=2026-12-25"
 
 Ban list, FII/DII और deals NSE सिर्फ़ सबसे नए दिन के देता है: जिस रात run नहीं चला, वह दिन छूट जाता है। बाकी files तारीख़ वाली
 हैं और पिछले `EOD_EXTRAS_SESSIONS` (default 5) F&O sessions तक भरी जाती हैं। हर dataset अलग है: एक fail हो तो बाकी चलते हैं,
-और extras की failure EOD run को fail नहीं करती (log में `[EOD+] ... FAILED`)। `fo_options` लगभग 2.3 MB प्रति दिन है (~570 MB
-साल); `EOD_OPTIONS=index` सिर्फ़ index options, `off` कोई नहीं। IV European Black-Scholes है, dividend के बिना,
+और extras की failure EOD run को fail नहीं करती (log में `[EOD+] ... FAILED`)। `fo_options` 2.3 से 3.5 MB प्रति दिन है (expiry
+से पहले ज़्यादा strikes; लगभग 0.6–0.9 GB साल); `EOD_OPTIONS=index` सिर्फ़ index options, `off` कोई नहीं। IV European Black-Scholes है, dividend के बिना,
 `EOD_RISK_FREE` (default `0.065`) rate पर। `EOD_EXTRAS=0` extras बंद करता है। Cash bhavcopy में `no_of_trades` पहले से है।
 
 NSE कुछ पुराने दिनों की bhavcopy (जैसे 8 Aug 2022) `.csv` नाम से Excel (`.xlsx`) में देता है; loader उसे उन्हीं columns के
