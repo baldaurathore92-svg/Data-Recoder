@@ -271,13 +271,14 @@ Unit=$UNIT-recorder.service
 WantedBy=timers.target
 EOF
 
-if [[ "$SRC" == "kotak" ]]; then
-  # Pre-open (09:00-09:15) in its own file, with its own login beside the recorder.
-  mkdir -p "$BASE/full_depth_data/kotak/preopen"
-  chown "$RUN_UID:$RUN_GID" "$BASE/full_depth_data/kotak/preopen"
+if [[ "$SRC" == "kotak" || "$SRC" == "icici" ]]; then
+  # Pre-open (09:00-09:15) in its own file, with its own socket beside the recorder.
+  PREOPEN_DIR="$BASE/full_depth_data/$SRC/preopen"
+  mkdir -p "$PREOPEN_DIR"
+  chown "$RUN_UID:$RUN_GID" "$PREOPEN_DIR"
   cat >"$SYSTEMD_DIR/$UNIT-preopen.service" <<EOF
 [Unit]
-Description=kotak pre-open (09:00-09:15) recorder
+Description=$SRC pre-open (09:00-09:15) recorder
 After=network-online.target time-sync.target
 Wants=network-online.target
 StartLimitIntervalSec=1h
@@ -288,19 +289,20 @@ User=$RUN_UID
 Group=$RUN_GID
 WorkingDirectory=$BASE
 EnvironmentFile=$ENV_FILE
-ExecStart=$PY -u $BASE/kotak_preopen.py
+ExecStart=$PY -u $BASE/${SRC}_preopen.py
 KillSignal=SIGINT
 TimeoutStopSec=60
 # Ends by itself at 09:15; never runs into the session.
 RuntimeMaxSec=1500
 Restart=on-failure
 RestartSec=20
+# Exit 78 = login refused or no session for today (ICICI): no restart.
 RestartPreventExitStatus=78
 NoNewPrivileges=true
 UMask=0027
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=$BASE/full_depth_data/kotak/preopen
+ReadWritePaths=$PREOPEN_DIR
 EOF
   cat >"$SYSTEMD_DIR/$UNIT-preopen.timer" <<EOF
 [Timer]
@@ -486,7 +488,7 @@ systemctl enable "$UNIT-api.service"
 systemctl enable --now \
   "$UNIT-recorder.timer" "$UNIT-finalize.timer" "$UNIT-archive.timer" "$UNIT-eod.timer" \
   "$UNIT-report.timer" "$UNIT-watch.timer"
-if [[ "$SRC" == "kotak" ]]; then
+if [[ "$SRC" == "kotak" || "$SRC" == "icici" ]]; then
   systemctl enable --now "$UNIT-preopen.timer"
 fi
 # Restart so a reinstall picks up the new env file and bind address.

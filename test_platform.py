@@ -7282,7 +7282,9 @@ def test_kotak_preopen_keeps_changed_packets_in_window_and_snapshots(monkeypatch
     while not feed.tick_queue.empty():
         evs.append(feed.tick_queue.get_nowait())
     assert [(e["ts"], e["store"]) for e in evs] == [(1000.0, True), (1000.5, False), (1001.6, True)]  # dup dropped, 1 s gap
-    w = kp.PreopenWriter(tmp_path / "p.db", info)
+    import preopen_common
+
+    w = preopen_common.PreopenWriter(tmp_path / "p.db", info)
     for e in evs:
         w.add(e)
     assert w.snapshot("order_entry") == 1
@@ -7443,3 +7445,55 @@ def test_recording_check_reports_volume_gaps_and_tick_steps(tmp_path):
     assert r["volume"]["median_pct"] == 80.0 and r["volume"]["below_95_pct"] == 1
     assert r["near_52w"] == ["SBIN high"]
     assert r["tick_steps"] == {"CASH 500-1000": {"0.05": 1}}
+
+
+def test_icici_preopen_joins_quote_and_depth_in_window(monkeypatch, tmp_path):
+    import icici_preopen as ip
+    import preopen_common as pc
+
+    rows = [("3045", "CASH", "SBIN", "")]
+    token_to_info, _ = recorder_common.build_maps(rows)
+    q = queue.Queue()
+    feed = ip.PreopenFeed(None, token_to_info, q, 1000.0, 2000.0)
+    assert (feed._open_ts, feed._close_ts) == (2001.0, 2060.0)  # no silence reconnects in the window
+    clock = {"t": 999.0}
+    monkeypatch.setattr(ip.time, "time", lambda: clock["t"])
+    quote = ["4.1!3045", 805.0, 810.5, 815.0, 799.0, 1.2, 810.45, 100, 810.55, 200, 7, 808.0, 123456, 700, 900, 1e8, "", 729.5, 891.55, 1798700000, 800.0]
+    depth = ["4.2!3045", 1798700001, [[810.45, 100, 3, "", 810.55, 200, 4, ""], [0, 0, 0, "", 810.6, 50, 1, ""]]]
+    feed._on_stock(quote)  # before 09:00
+    clock["t"] = 1000.0
+    feed._on_stock(quote)
+    clock["t"] = 1001.5
+    feed._on_stock(depth)
+    clock["t"] = 1001.7
+    feed._on_stock(depth)  # unchanged: dropped
+    clock["t"] = 2500.0
+    feed._on_stock(quote)  # after 09:15
+    evs = _drain(q)
+    assert [(e["ts"], e["store"]) for e in evs] == [(1000.0, True), (1001.5, True)]
+    first, second = (e["fields"] for e in evs)
+    assert (first["ltp"], first["total_buy_qty"], first["total_sell_qty"], first["best_bid"], first["book"]) == (810.5, 700, 900, 810.45, None)
+    assert second["ltp"] == 810.5 and json.loads(second["book"]) == {"bids": [[810.45, 100, 3]], "asks": [[810.55, 200, 4], [810.6, 50, 1]]}
+    w = pc.PreopenWriter(tmp_path / "i.db", token_to_info)
+    for e in evs:
+        w.add(e)
+    assert w.snapshot("end") == 1
+    w.close()
+    c = sqlite3.connect(tmp_path / "i.db")
+    assert c.execute("SELECT ltp, total_buy_qty, best_ask FROM snapshots").fetchone() == (810.5, 700, 810.55)
+    assert json.loads(zlib.decompress(c.execute("SELECT raw FROM packets ORDER BY ts DESC").fetchone()[0]))[0] == "4.2!3045"
+    c.close()
+
+
+def test_preopen_exits_78_without_a_session_and_0_on_a_holiday(monkeypatch):
+    import preopen_common as pc
+
+    monkeypatch.setattr(pc, "is_trading_day", lambda d, day: False)
+    assert pc.run_preopen("icici", lambda: 1 / 0, None, None) == 0
+    monkeypatch.setattr(pc, "is_trading_day", lambda d, day: True)
+    monkeypatch.setattr(pc, "today_ts", lambda hhmm: time.time() + 3600)
+
+    def refused():
+        raise recorder_common.LoginRejected("ICICI: no session")
+
+    assert pc.run_preopen("icici", refused, None, None) == 78
