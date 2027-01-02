@@ -1482,7 +1482,7 @@ class FullDepthWriter:
                 "SELECT COUNT(DISTINCT symbol) FROM ticks WHERE segment='FUT'"
             ).fetchone()[0]
             eligible = self.conn.execute(
-                "SELECT COUNT(*) FROM ticks WHERE segment IN ('CASH','FUT')"
+                "SELECT COUNT(*) FROM ticks WHERE segment IN ('CASH','FUT','OPT')"
             ).fetchone()[0]
             coverage = depth_count * 100.0 / max(1, eligible)
             ended = time.time()
@@ -1671,7 +1671,7 @@ def finalize(path: Path, compress: bool = False, export_parquet: bool = False) -
             bands = src.execute("SELECT COUNT(*) FROM price_bands").fetchone()[0]
             depth = src.execute("SELECT COUNT(*) FROM depth5").fetchone()[0]
             summary = src.execute("SELECT COUNT(*) FROM depth_summary_1m").fetchone()[0]
-            eligible = src.execute("SELECT COUNT(*) FROM ticks WHERE segment IN ('CASH','FUT')").fetchone()[0]
+            eligible = src.execute("SELECT COUNT(*) FROM ticks WHERE segment IN ('CASH','FUT','OPT')").fetchone()[0]
             coverage = depth * 100.0 / max(1, eligible)
             first_ts, last_ts = src.execute("SELECT MIN(ts),MAX(ts) FROM ticks").fetchone()
             valid = src.execute("SELECT COUNT(*) FROM depth5 WHERE book_valid=1").fetchone()[0]
@@ -2178,7 +2178,7 @@ def session_manifest(path: Path) -> dict:
     try:
         meta = conn.execute("SELECT * FROM session_meta ORDER BY trade_date DESC LIMIT 1").fetchone()
         ticks, eligible, first_ts, last_ts = conn.execute(
-            "SELECT COUNT(*),COALESCE(SUM(segment IN ('CASH','FUT')),0),MIN(ts),MAX(ts) FROM ticks"
+            "SELECT COUNT(*),COALESCE(SUM(segment IN ('CASH','FUT','OPT')),0),MIN(ts),MAX(ts) FROM ticks"
         ).fetchone()
         depth = scalar(conn, "SELECT COUNT(*) FROM depth5")
         return {

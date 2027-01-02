@@ -35,8 +35,11 @@ from recorder_common import (  # noqa: E402
     config,
     generate_safe_totp,
     instrument_rows,
+    atm_window,
+    extra_indices,
     extra_symbols,
     index_futures,
+    option_strikes,
     load_symbol_maps,
     recording_symbols,
     login,
@@ -136,7 +139,8 @@ def _fetch_rows(client, symbols, today: dt.date) -> list[tuple]:
     """(token, segment, symbol, expiry) rows: the index, NSE cash and one stock future per symbol.
 
     Index futures named in INDEX_FUTURES (NIFTY, BANKNIFTY ...) are added in the FUT segment under the
-    index name; they have no cash row. The NIFTY 50 index itself stays the only INDEX row.
+    index name; they have no cash row. EXTRA_INDICES (India VIX ...) add INDEX rows besides NIFTY 50,
+    and OPTION_STRIKES adds the nearest-expiry calls and puts around the money in the OPT segment.
     """
     want = set(symbols)
     idx_want = set(index_futures())
@@ -146,9 +150,16 @@ def _fetch_rows(client, symbols, today: dt.date) -> list[tuple]:
         if r.get("pGroup") == "EQ" and r.get("pSymbolName") in want and r.get("pSymbol")
     }
 
+    fo_cache: list = []
+
+    def fo_rows():
+        if not fo_cache:
+            fo_cache.append(_fetch_segment(client, "nse_fo"))
+        return fo_cache[0]
+
     def futures():
         by_sym: dict = {}
-        for r in _fetch_segment(client, "nse_fo"):
+        for r in fo_rows():
             kind, name = r.get("pInstType"), r.get("pSymbolName")
             wanted = (kind == "FUTSTK" and name in want) or (kind == "FUTIDX" and name in idx_want)
             if wanted and r.get("pSymbol"):
@@ -157,7 +168,75 @@ def _fetch_rows(client, symbols, today: dt.date) -> list[tuple]:
                     by_sym.setdefault(r["pSymbolName"], []).append((exp, r["pSymbol"]))
         return by_sym
 
-    return instrument_rows(symbols, INDEX_TOKEN, INDEX_SYMBOL, cash, futures, today, "nse_cm EQ")
+    rows = instrument_rows(symbols, INDEX_TOKEN, INDEX_SYMBOL, cash, futures, today, "nse_cm EQ")
+    rows += [(name, "INDEX", name.upper(), "") for name in extra_indices() if name.upper() != INDEX_SYMBOL]
+    wanted_options = option_strikes()
+    if wanted_options:
+        try:
+            rows += _option_rows(fo_rows(), wanted_options, today)
+        except Exception as e:  # options are extra: a failure never costs the cash, futures or index rows
+            print(f"[SCRIP] Option selection failed, recording without options: {e}")
+    return rows
+
+
+def _strike(row) -> float | None:
+    """Strike in rupees; the Neo master stores it in paise under the key 'dStrikePrice;'."""
+    raw = row.get("dStrikePrice;", row.get("dStrikePrice"))
+    try:
+        value = float(raw) / 100.0
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def reference_price(underlying: str, today: dt.date) -> float | None:
+    """Last closing price of the index before `today`, from data/eod.db (the F&O bhavcopy's underlying)."""
+    import sqlite3
+
+    path = os.getenv("EOD_DB_PATH", str(BASE / "data" / "eod.db"))
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        row = conn.execute(
+            "SELECT COALESCE(underlying_close, near_close) FROM fo_futures WHERE symbol=? AND inst_type='IDF' "
+            "AND trade_date<? ORDER BY trade_date DESC LIMIT 1",
+            (underlying, today.isoformat()),
+        ).fetchone()
+        conn.close()
+    except sqlite3.Error:
+        return None
+    return float(row[0]) if row and row[0] else None
+
+
+def _option_rows(fo_rows, wanted: dict[str, int], today: dt.date, reference=reference_price) -> list[tuple]:
+    """("OPT") rows: calls and puts of the nearest expiry, the at-the-money strike and `n` on each side.
+
+    The money is taken from the previous close (data/eod.db), so the strikes are fixed for the day.
+    Symbols read like "NIFTY 25300 CE"; the expiry is in the expiry column.
+    """
+    out = []
+    for und, n in sorted(wanted.items()):
+        chain: dict = {}
+        for r in fo_rows:
+            if r.get("pInstType") != "OPTIDX" or r.get("pSymbolName") != und or not r.get("pSymbol"):
+                continue
+            exp, k, typ = _expiry(r), _strike(r), (r.get("pOptionType") or "").upper()
+            if exp and exp >= today and k and typ in ("CE", "PE"):
+                chain.setdefault(exp, {})[(k, typ)] = r["pSymbol"]
+        if not chain:
+            print(f"[SCRIP] No {und} options in the Neo master")
+            continue
+        exp = min(chain)
+        ref = reference(und, today)
+        if ref is None:
+            print(f"[SCRIP] No previous close for {und} in eod.db; its options are not recorded today")
+            continue
+        for k in atm_window([k for k, _ in chain[exp]], ref, n):
+            for typ in ("CE", "PE"):
+                tok = chain[exp].get((k, typ))
+                if tok:
+                    out.append((tok, "OPT", f"{und} {k:g} {typ}", exp.isoformat()))
+        print(f"[SCRIP] {und} options {exp}: {len([r for r in out if r[2].startswith(und + ' ')])} contracts around {ref:g}")
+    return out
 
 
 def symbol_maps(client):
@@ -231,7 +310,7 @@ class FullDepthKotakFeed(BrokerFeed):
             for i in range(0, len(items), config.BATCH_SIZE):
                 batch = items[i : i + config.BATCH_SIZE]
                 cash = [WsToken(v["exch_seg"], v["token"]) for v in batch if v["segment"] == "CASH"]
-                fut = [WsToken(v["exch_seg"], v["token"]) for v in batch if v["segment"] == "FUT"]
+                fut = [WsToken(v["exch_seg"], v["token"]) for v in batch if v["segment"] in ("FUT", "OPT")]
                 idx = [WsToken(v["exch_seg"], v["token"]) for v in batch if v["segment"] == "INDEX"]
                 if cash:
                     await ws.subscribe_depth(cash)
@@ -293,7 +372,7 @@ class FullDepthKotakFeed(BrokerFeed):
             # A packet without any book leaves both as None, so the previous quote is carried.
             "best_bid": 0.0 if is_idx else (float(bids[0].price or 0) if bids else (0.0 if asks else None)),
             "best_ask": 0.0 if is_idx else (float(asks[0].price or 0) if asks else (0.0 if bids else None)),
-            "oi": int(m.open_interest or 0) if info["segment"] == "FUT" else 0,
+            "oi": int(m.open_interest or 0) if info["segment"] in ("FUT", "OPT") else 0,
             "prev_close": float(m.close_price or 0),
             "day_high": float(m.high_price or 0),
             "day_low": float(m.low_price or 0),

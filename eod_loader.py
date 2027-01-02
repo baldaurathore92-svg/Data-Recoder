@@ -14,6 +14,9 @@ daily at 18:45 and 20:15 IST. Each run first adds NSE's published holidays to da
 (nse_calendar). Data: data/eod.db (or EOD_DB_PATH). The run fails when a trading day's cash or F&O
 file is missing or invalid, when corporate actions cannot be read, or when the newest stored session
 is more than 5 days old.
+
+After the sync, even a failed one, eod_extras.py adds the F&O ban, MWPL, participant OI, FII/DII, bulk
+and block deals, the option bhavcopy with IV and PCR, and the Nifty 200 sectors (EOD_EXTRAS=0: off).
 """
 
 from __future__ import annotations
@@ -1040,7 +1043,19 @@ def main():
     args = parser.parse_args()
     if not args.no_calendar:
         refresh_calendar(args.sessions)
-    sync(args.sessions)
+    try:
+        sync(args.sessions)
+    finally:
+        # The extras (ban list, FII/DII, deals, MWPL, participants, options) run even when the sync
+        # fails, because the latest-day-only files are gone the next day. Their own failures are
+        # printed and never fail this run.
+        if os.getenv("EOD_EXTRAS", "1") != "0":
+            try:
+                import eod_extras
+
+                eod_extras.run()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[EOD+] extras FAILED: {type(exc).__name__}: {exc}")
 
 
 if __name__ == "__main__":
