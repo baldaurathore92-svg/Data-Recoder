@@ -7408,6 +7408,10 @@ def test_index_close_parser_reads_every_index():
     assert rows[-1] == ("2027-01-01", "India VIX", 13.365, 13.7325, 13.025, 13.28, -0.62, None, None, None, None, None)
     with pytest.raises(ValueError):
         eod_loader.parse_index_close(head + body, dt.date(2027, 1, 4))
+    us = head + "".join(f"Idx {i},04-11-2023,1,2,0.5,1.5,0.1,.2,100,5.5,20,3,1\n" for i in range(20))
+    assert eod_loader.parse_index_close(us, dt.date(2023, 4, 11))[0][0] == "2023-04-11"
+    with pytest.raises(ValueError):
+        eod_loader.parse_index_close(us, dt.date(2023, 11, 5))
 
 
 def test_recording_check_reports_volume_gaps_and_tick_steps(tmp_path):
