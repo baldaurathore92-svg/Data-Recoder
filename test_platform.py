@@ -42,6 +42,7 @@ import angelone_history as ah
 import data_server
 import eod_loader
 import history_common as hc
+import kotak_history as kh
 import recorder_common
 import upstox_history as uh
 from data_server import (
@@ -6480,3 +6481,126 @@ def test_monitor_report_health_delay_and_pressure(tmp_path):
     assert "buying absorbed: price did not rise" in text and "whole book 2.6x more sell qty" in text
     assert "kotak: not recorded" in text  # FORCEMOT
     assert "trading days" in text
+
+
+# --- Kotak Neo history ---
+
+
+class _FakeNeo:
+    """historical_data like the Neo SDK: a weekday 1-minute candle at 09:15 and 15:29, daily ones at 00:00."""
+
+    def __init__(self, state):
+        self.state = state
+
+    def historical_data(self, neosymbol, interval, from_date, to_date):
+        self.state["calls"].append((neosymbol, interval, from_date, to_date))
+        start, end = dt.date.fromisoformat(from_date), dt.date.fromisoformat(to_date)
+        if start < kh.oldest_day() - dt.timedelta(days=2):
+            return {"status": "ERROR", "fault": {"code": 422, "message": "fromDate cannot be older than 5 years"}}
+        if neosymbol.endswith("|BAD"):
+            return {"status": "ERROR", "fault": {"code": 422, "message": "Invalid neosymbol"}}
+        rows, day = [], start
+        while day <= end:
+            if day.weekday() < 5:
+                times = ("00:00",) if interval == "D" else ("09:15", "15:29")
+                for hhmm in times:
+                    rows.append([f"{day}T{hhmm}:00+0530", 100.0, 101.0, 99.5, 100.5, 1000, 13667775])
+            day += dt.timedelta(days=1)
+        return {"status": "SUCCESS", "interval": interval, "data": {"candles": rows}}
+
+
+@pytest.fixture
+def kotak_env(tmp_path, monkeypatch):
+    state = {"calls": [], "logins": 0}
+
+    def login():
+        state["logins"] += 1
+        return _FakeNeo(state)
+
+    rows = {
+        "nse_cm": [
+            {"pSymbolName": "RELIANCE", "pSymbol": "2885", "pGroup": "EQ", "pTrdSymbol": "RELIANCE-EQ"},
+            {"pSymbolName": "SBIN", "pSymbol": "3045", "pGroup": "BE", "pTrdSymbol": "SBIN-BE"},
+        ],
+        "nse_fo": [
+            {"pSymbolName": "RELIANCE", "pSymbol": "51234", "pInstType": "FUTSTK", "lExpiryDate": "1798799400",
+             "pTrdSymbol": "RELIANCE26DECFUT", "lLotSize": "500"},
+            {"pSymbolName": "RELIANCE", "pSymbol": "61234", "pInstType": "OPTSTK", "lExpiryDate": "1798799400"},
+        ],
+    }
+    monkeypatch.setattr(kh, "get_authenticated_client", login)
+    monkeypatch.setattr(kh, "_fetch_segment", lambda client, segment: rows[segment])
+    hc.STOP.clear()
+    monkeypatch.setattr(hc, "sleep", lambda s: None)
+    monkeypatch.setattr(hc.RateLimiter, "wait", lambda self: None)
+    monkeypatch.setattr(hc, "start_watchdog", lambda: None)
+    monkeypatch.setattr(hc, "read_holiday_file", lambda path=None: set())
+    return tmp_path, state
+
+
+def test_history_kotak_errors_times_and_oldest_day():
+    assert hc.load_broker("kotak") is kh.KotakHistory
+    assert kh.classify(429, "too many request received").__class__ is hc.RateLimited
+    assert isinstance(kh.classify(401, "Unauthorized"), hc.SessionExpired)
+    assert isinstance(kh.classify(422, "Invalid neosymbol"), hc.PermanentError)
+    assert isinstance(kh.classify(None, "Unexpected response format"), hc.TemporaryError)
+    assert isinstance(kh.classify(503, "busy"), hc.TemporaryError)
+    assert kh.classify(422, "fromDate cannot be older than 5 years") is None
+    assert kh.candle_seconds("2026-12-01T09:15:00+0530") == kh.candle_seconds("2026-12-01T09:15:00")
+    assert kh.candle_seconds("garbage") is None
+    assert kh.oldest_day(dt.date(2026, 12, 31)) == dt.date(2022, 1, 2)
+    assert kh.oldest_day(dt.date(2028, 2, 29)) == dt.date(2023, 3, 2)
+    assert set(kh.CHUNKS) == set(kh.INTERVALS) and kh.CHUNKS["1m"] == ("days", 30)
+
+
+def test_history_kotak_master_and_fetch_answers(kotak_env):
+    _, state = kotak_env
+    broker = kh.KotakHistory()
+    master = {i.symbol: i for i in broker.instrument_master()}
+    assert master["RELIANCE"].token == "2885" and "SBIN" not in master  # BE series left out
+    assert master["NIFTY 50"].kind == "INDEX" and master["NIFTY 50"].token == "Nifty 50"
+    future = master["RELIANCE26DECFUT"]
+    assert (future.exchange, future.kind, future.group, future.lot_size) == ("NFO", "FUT", "futures", 500)
+    assert all(i.kind != "CE" and i.kind != "PE" for i in master.values())
+    broker.login()  # reuses the master's login
+    assert state["logins"] == 1
+    day = dt.date.today() - dt.timedelta(days=7)
+    candles = broker.fetch(master["RELIANCE"], "1d", day, day + dt.timedelta(days=6))
+    assert candles and all(c[6] == 0 for c in candles)  # the unfilled OI column is not trusted
+    assert all(c[0] == hc.ist_seconds(hc.ist_date(c[0])) for c in candles)  # daily: midnight IST
+    with pytest.raises(hc.PermanentError):
+        broker.fetch(hc.Instrument("NSE", "X", "EQ", "BAD"), "1m", day, day)
+    assert broker.fetch(master["RELIANCE"], "1m", dt.date(2010, 1, 4), dt.date(2010, 1, 30)) == []
+
+
+def test_history_kotak_daily_stamp_of_current_session_is_midnight(kotak_env, monkeypatch):
+    broker = kh.KotakHistory()
+    broker.client = SimpleNamespace(
+        historical_data=lambda **kw: {
+            "status": "SUCCESS",
+            "data": {"candles": [["2026-12-30T09:15:00+0530", 1, 2, 0.5, 1.5, 10, 99], "junk"]},
+        }
+    )
+    inst = hc.Instrument("NSE", "RELIANCE", "EQ", "2885")
+    first, broken = broker.fetch(inst, "1d", dt.date(2026, 12, 30), dt.date(2026, 12, 30))
+    assert first[0] == hc.ist_seconds(dt.date(2026, 12, 30)) and first[6] == 0
+    assert broken == (None,) * 7
+    minute = broker.fetch(inst, "1m", dt.date(2026, 12, 30), dt.date(2026, 12, 30))[0]
+    assert minute[0] == hc.ist_seconds(dt.date(2026, 12, 30)) + (9 * 60 + 15) * 60
+
+
+def test_history_kotak_full_run_stays_inside_five_years_and_30_day_windows(kotak_env):
+    tmp_path, state = kotak_env
+    args = ["--data-dir", str(tmp_path), "run", "--symbols", "RELIANCE", "--index", "Nifty 50", "--timeframe", "1m"]
+    assert kh.main(args) == 0
+    minute = [c for c in state["calls"] if c[1] == "1min"]
+    daily = [c for c in state["calls"] if c[1] == "D"]
+    assert minute and daily and state["logins"] == 1
+    span = lambda c: (dt.date.fromisoformat(c[3]) - dt.date.fromisoformat(c[2])).days
+    assert max(span(c) for c in minute) <= 29 and max(span(c) for c in daily) <= 178
+    assert min(dt.date.fromisoformat(c[2]) for c in state["calls"]) >= kh.oldest_day()
+    assert {c[0] for c in state["calls"]} == {"nse_cm|2885", "nse_cm|Nifty 50"}
+    c = sqlite3.connect(tmp_path / "kotak" / "kotak_history.db")
+    assert c.execute("SELECT COUNT(*) FROM candles WHERE timeframe='1m' AND oi<>0").fetchone()[0] == 0
+    calls = len(state["calls"])
+    assert kh.main(args) == 0 and len(state["calls"]) == calls  # synced: nothing asked again

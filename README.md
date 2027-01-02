@@ -184,6 +184,7 @@ telegram_notify.py   Telegram report, feed watch और failure alerts
 history_common.py    broker-independent historical downloader (resume, rate limit, storage, export, service)
 upstox_history.py    Upstox module for history_common (public daily + intraday candles)
 angelone_history.py  Angel One module for history_common
+kotak_history.py     Kotak Neo module for history_common (last 5 years only)
 install.sh           systemd install, status, uninstall
 monitor.py           read-only health and Level 2 pressure report for the recorders on one server
 test_platform.py     offline test suite
@@ -528,6 +529,7 @@ login, instrument list, candle request, errors और rate limit है:
 |---|---|---|---|
 | `upstox_history.py` | Upstox | नहीं (public API) | Python 3.9+, सिर्फ़ standard library (Parquet export के लिए `venv`) |
 | `angelone_history.py` | Angel One SmartAPI | `.env` से, TOTP के साथ | `venv` (SmartAPI SDK); futures/options में OI नहीं आता (API नहीं देती) |
+| `kotak_history.py` | Kotak Neo | `.env` की KOTAK_* keys (recorder वाला login) | `venv` (Neo SDK); सिर्फ़ पिछले 5 साल, सिर्फ़ चालू शेयर/contract, OI अभी नहीं आता, options नहीं। Recorder चलते समय न चलाएँ |
 
 Download, रुकने पर वहीं से आगे चलना, retry, दोबारा login, storage, stats, Parquet export और systemd service सब brokers के
 लिए एक जैसे हैं, और हर broker की commands भी एक जैसी हैं।
@@ -538,6 +540,7 @@ Download, रुकने पर वहीं से आगे चलना, ret
 python3 upstox_history.py run --groups equity index futures             # Nifty 200, 10 indices, सभी futures
 venv/bin/python angelone_history.py run --groups equity --index "NIFTY 200"
 venv/bin/python angelone_history.py run --symbols RELIANCE TCS --timeframe 1d
+venv/bin/python kotak_history.py run --groups equity index                # Kotak: 5 साल का 1-minute
 python3 upstox_history.py search "nifty 2"                              # symbol, index या contract ढूँढें
 python3 upstox_history.py stats                                         # क्या भरा है, gaps, failing chunks
 python3 upstox_history.py run --groups equity index --refetch-gaps      # जिन दिनों का minute data नहीं मिला
