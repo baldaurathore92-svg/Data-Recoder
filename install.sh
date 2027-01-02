@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Install, inspect or remove the systemd services of one recorder source.
 #
-#   sudo bash install.sh install   kotak|angel|openalgo
-#   sudo bash install.sh status    kotak|angel|openalgo
-#   sudo bash install.sh uninstall kotak|angel|openalgo
+#   sudo bash install.sh install   kotak|angel|upstox|zerodha|icici|openalgo
+#   sudo bash install.sh status    kotak|angel|upstox|zerodha|icici|openalgo
+#   sudo bash install.sh uninstall kotak|angel|upstox|zerodha|icici|openalgo
 #
 # install creates the hash-locked virtualenv, /etc/data-recorder-SOURCE.env (API token, paths) and
 # fourteen units: recorder (08:58 IST), API (loopback or WireGuard only), finalize (15:45),
@@ -19,8 +19,8 @@ set -euo pipefail
 
 ACTION="${1:-}"
 SRC="${2:-}"
-if [[ ! "$SRC" =~ ^(kotak|angel|openalgo)$ ]]; then
-  echo "usage: $0 install|status|uninstall kotak|angel|openalgo"
+if [[ ! "$SRC" =~ ^(kotak|angel|upstox|zerodha|icici|openalgo)$ ]]; then
+  echo "usage: $0 install|status|uninstall kotak|angel|upstox|zerodha|icici|openalgo"
   exit 2
 fi
 if [[ $EUID -ne 0 ]]; then
@@ -109,7 +109,7 @@ refuse_link "$BASE/.env" "$BASE/venv" "$BASE/data" "$BASE/logs" "$BASE/full_dept
 # A running recorder of this clone may be using the virtualenv, so stop here before touching it.
 # Only Python processes count, so an editor with a recorder file open does not block the install,
 # and a recorder of another clone on the same server (another broker) does not either.
-if pgrep -af "python[0-9.]* .*(kotak_recorder|angel_recorder|openalgo)\.py" \
+if pgrep -af "python[0-9.]* .*(kotak_recorder|angel_recorder|upstox_recorder|zerodha_recorder|icici_recorder|openalgo)\.py" \
   | grep -F "$BASE/" | grep -v install.sh >/dev/null; then
   echo "stop the running recorder first"
   exit 1

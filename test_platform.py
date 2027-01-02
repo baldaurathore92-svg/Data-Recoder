@@ -11,6 +11,7 @@ calls are faked, and files are written under pytest's tmp_path.
 
 import argparse
 import bisect
+import csv
 import dataclasses
 import datetime as dt
 import gc
@@ -25,6 +26,7 @@ import os
 import pwd
 import queue
 import sqlite3
+import struct
 import ssl
 import sys
 import threading
@@ -6683,3 +6685,229 @@ def test_angel_rows_add_index_futures_and_fall_back_to_the_last_good_master(monk
     copy.unlink()
     with pytest.raises(RuntimeError, match="no copy"):
         angel_recorder._fetch_rows(["SBIN"], today)
+
+
+# --- Upstox, Zerodha and ICICI recorders ---
+
+
+def _feed_for(feed_cls, rows, client=None):
+    token_to_info, _ = recorder_common.build_maps(rows)
+    q = queue.Queue(maxsize=1000)
+    feed = feed_cls(client, token_to_info, q)
+    feed.in_market = lambda ts: True
+    return feed, q
+
+
+def _drain(q):
+    out = []
+    while not q.empty():
+        out.append(q.get_nowait())
+    return out
+
+
+def test_daily_session_is_accepted_only_on_the_day_it_was_saved(tmp_path, monkeypatch):
+    import daily_session
+
+    path = tmp_path / "s.json"
+    with pytest.raises(recorder_common.LoginRejected, match="Log in first"):
+        daily_session.load(path, "X", "hint")
+    daily_session.save(path, {"access_token": "abc"})
+    assert (path.stat().st_mode & 0o777) == 0o600
+    assert daily_session.load(path, "X", "hint")["access_token"] == "abc"
+    later = recorder_common.now() + dt.timedelta(days=1)
+    monkeypatch.setattr(daily_session, "now", lambda: later)
+    with pytest.raises(recorder_common.LoginRejected, match="not today"):
+        daily_session.load(path, "X", "hint")
+
+
+def _kite_full(token, ltp, vol, bid=None, ask=None, oi=0):
+    head = struct.pack(">IIIIIIIIIII", token, ltp, 5, ltp - 10, vol, 700, 900, ltp - 50, ltp + 50, ltp - 80, ltp - 20)
+    tail = struct.pack(">IIIII", 1798700000, oi, oi, oi, 1798700001)
+    depth = b""
+    for i in range(5):
+        depth += struct.pack(">IIHxx", 100 + i, (bid or 0) - i * 5 if bid else 0, 3)
+    for i in range(5):
+        depth += struct.pack(">IIHxx", 200 + i, (ask or 0) + i * 5 if ask else 0, 4)
+    return head + tail + depth
+
+
+def _kite_frame(*packets):
+    out = struct.pack(">H", len(packets))
+    for p in packets:
+        out += struct.pack(">H", len(p)) + p
+    return out
+
+
+def test_zerodha_packets_become_ticks_with_depth_and_index_ticks():
+    import zerodha_recorder as zr
+
+    full = _kite_full(779521, 81050, 123456, bid=81045, ask=81055)
+    assert len(full) == 184
+    index = struct.pack(">IIIIIIII", 256265, 2530000, 2540000, 2520000, 2525000, 2510000, 100, 1798700000)
+    assert zr.split_packets(b"\x00") == []  # heartbeat
+    p = zr.parse_packet(full)
+    assert (p["token"], p["volume"], p["bids"][0]["price"], p["asks"][0]["orders"]) == (779521, 123456, 81045, 4)
+    rows = [("256265", "INDEX", "NIFTY 50", ""), ("779521", "CASH", "SBIN", ""), ("14015746", "FUT", "NIFTY", "2027-01-25")]
+    feed, q = _feed_for(zr.FullDepthZerodhaFeed, rows, zr.KiteClient("k", "t"))
+    feed._on_binary(_kite_frame(full, index, _kite_full(14015746, 2531000, 50, bid=2530900, ask=2531100, oi=1000)))
+    ev = {e["symbol"]: e for e in _drain(q) if e["type"] == "TICK"}
+    sbin = ev["SBIN"]
+    assert (sbin["ltp"], sbin["cum_vol"], sbin["best_bid"], sbin["best_ask"], sbin["oi"]) == (810.5, 123456, 810.45, 810.55, 0)
+    assert sbin["_depth"]["bids"][0]["price"] == 810.45 and sbin["_depth"]["total_sell_qty"] == 900
+    assert ev["NIFTY"]["oi"] == 1000 and ev["NIFTY"]["segment"] == "FUT"
+    assert ev["NIFTY 50"]["ltp"] == 25300.0 and "_depth" not in ev["NIFTY 50"]
+    with pytest.raises(ValueError):
+        zr.split_packets(struct.pack(">HH", 1, 184) + full[:100])
+
+
+def test_zerodha_instruments_login_token_and_request_token_exchange(monkeypatch):
+    import zerodha_recorder as zr
+
+    nse = ("instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,strike,tick_size,lot_size,instrument_type,segment,exchange\n"
+           "256265,1001,NIFTY 50,NIFTY 50,0,,0,0,0,EQ,INDICES,NSE\n779521,3045,SBIN,SBI,0,,0,0.1,1,EQ,NSE,NSE\n")
+    nfo = ("instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,strike,tick_size,lot_size,instrument_type,segment,exchange\n"
+           "1,1,SBIN27JANFUT,SBIN,0,2027-01-25,0,0.1,750,FUT,NFO-FUT,NFO\n2,2,NIFTY27JANFUT,NIFTY,0,2027-01-25,0,0.1,65,FUT,NFO-FUT,NFO\n"
+           "3,3,NIFTY27JAN25000CE,NIFTY,0,2027-01-25,25000,0.05,65,CE,NFO-OPT,NFO\n")
+    csvs = {"NSE": nse, "NFO": nfo}
+    monkeypatch.setattr(zr, "_instruments", lambda client, ex: list(csv.DictReader(io.StringIO(csvs[ex]))))
+    monkeypatch.setenv("INDEX_FUTURES", "NIFTY")
+    rows = zr._fetch_rows(None, ["SBIN", "MISSING"], dt.date(2026, 12, 31))
+    assert set(rows) == {("256265", "INDEX", "NIFTY 50", ""), ("779521", "CASH", "SBIN", ""),
+                         ("1", "FUT", "SBIN", "2027-01-25"), ("2", "FUT", "NIFTY", "2027-01-25")}
+    assert zr.request_token_from("https://127.0.0.1/?action=login&status=success&request_token=abc123") == "abc123"
+    assert zr.request_token_from(" abc123 ") == "abc123"
+    seen = {}
+
+    class R:
+        status_code = 200
+        headers = {"content-type": "application/json"}
+
+        def json(self):
+            return {"data": {"access_token": "AT"}}
+
+    monkeypatch.setattr(zr.requests, "post", lambda url, data, headers, timeout: seen.update(data) or R())
+    assert zr.exchange_request_token("key", "secret", "rt") == "AT"
+    assert seen["checksum"] == hashlib.sha256(b"keyrtsecret").hexdigest()
+
+
+def _pb_varint(n):
+    out = b""
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out += bytes([b | (0x80 if n else 0)])
+        if not n:
+            return out
+
+
+def _pb(num, value):
+    if isinstance(value, float):
+        return _pb_varint(num << 3 | 1) + struct.pack("<d", value)
+    if isinstance(value, int):
+        return _pb_varint(num << 3) + _pb_varint(value)
+    value = value.encode() if isinstance(value, str) else value
+    return _pb_varint(num << 3 | 2) + _pb_varint(len(value)) + value
+
+
+def test_upstox_protobuf_feed_becomes_ticks_with_depth():
+    import upstox_recorder as ur
+
+    ltpc = _pb(1, 810.5) + _pb(2, 1798700000123) + _pb(3, 7) + _pb(4, 800.0)
+    quotes = b"".join(_pb(1, _pb(1, 100 + i) + _pb(2, 810.45 - i * 0.05) + _pb(3, 200 + i) + _pb(4, 810.55 + i * 0.05)) for i in range(5))
+    ohlc = _pb(1, _pb(1, "1d") + _pb(2, 805.0) + _pb(3, 815.0) + _pb(4, 799.0) + _pb(5, 810.5)) + _pb(1, _pb(1, "I1") + _pb(3, 999.0))
+    market = _pb(1, ltpc) + _pb(2, quotes) + _pb(4, ohlc) + _pb(5, 808.0) + _pb(6, 123456) + _pb(7, 0.0) + _pb(9, 700.0) + _pb(10, 900.0)
+    fut = _pb(1, _pb(1, 2531.0) + _pb(4, 2500.0)) + _pb(2, quotes) + _pb(6, 50) + _pb(7, 1000.0)
+    index = _pb(1, _pb(1, 25300.0) + _pb(4, 25100.0)) + _pb(2, ohlc)
+    entry = lambda k, feed: _pb(2, _pb(1, k) + _pb(2, feed))  # noqa: E731
+    msg = _pb(1, 1) + entry("NSE_EQ|INE062A01020", _pb(2, _pb(1, market))) + entry("NSE_FO|54749", _pb(2, _pb(1, fut))) \
+        + entry("NSE_INDEX|Nifty 50", _pb(2, _pb(2, index))) + entry("NSE_EQ|UNKNOWN", _pb(2, _pb(1, market))) + _pb(3, 1798700000999)
+    parsed = ur.parse_feed_response(msg)
+    assert parsed["type"] == 1 and parsed["feeds"]["NSE_EQ|INE062A01020"]["vtt"] == 123456
+    rows = [("NSE_INDEX|Nifty 50", "INDEX", "NIFTY 50", ""), ("NSE_EQ|INE062A01020", "CASH", "SBIN", ""),
+            ("NSE_FO|54749", "FUT", "NIFTY", "2027-01-25")]
+    feed, q = _feed_for(ur.FullDepthUpstoxFeed, rows)
+    feed._on_binary(msg)
+    ev = {e["symbol"]: e for e in _drain(q) if e["type"] == "TICK"}
+    sbin = ev["SBIN"]
+    assert (sbin["ltp"], sbin["cum_vol"], sbin["atp"], sbin["best_bid"], sbin["best_ask"]) == (810.5, 123456, 808.0, 810.45, 810.55)
+    assert (sbin["day_high"], sbin["day_low"], sbin["prev_close"], sbin["last_traded_qty"]) == (815.0, 799.0, 800.0, 7)
+    assert sbin["_depth"]["asks"][0]["qty"] == 200 and sbin["_depth"]["total_buy_qty"] == 700
+    assert ev["NIFTY"]["oi"] == 1000 and ev["NIFTY 50"]["ltp"] == 25300.0
+    feed._on_binary(_pb(1, 2))  # market_info: ignored
+    assert _drain(q) == []
+    with pytest.raises(ValueError):
+        ur.parse_feed_response(b"\x12\xff")
+
+
+def test_upstox_rows_from_the_instrument_list(monkeypatch):
+    import upstox_recorder as ur
+
+    exp = int(dt.datetime(2027, 1, 25, 15, 29, tzinfo=recorder_common.IST).timestamp() * 1000)
+    rows = [
+        {"segment": "NSE_EQ", "instrument_type": "EQ", "trading_symbol": "SBIN", "instrument_key": "NSE_EQ|INE062A01020"},
+        {"segment": "NSE_FO", "instrument_type": "FUT", "underlying_symbol": "SBIN", "instrument_key": "NSE_FO|55127", "expiry": exp},
+        {"segment": "NSE_FO", "instrument_type": "FUT", "underlying_symbol": "NIFTY", "instrument_key": "NSE_FO|54749", "expiry": exp},
+        {"segment": "NSE_FO", "instrument_type": "CE", "underlying_symbol": "NIFTY", "instrument_key": "NSE_FO|1", "expiry": exp},
+    ]
+    monkeypatch.setattr(ur, "_instruments", lambda: rows)
+    monkeypatch.setenv("INDEX_FUTURES", "NIFTY")
+    out = ur._fetch_rows(["SBIN"], dt.date(2026, 12, 31))
+    assert set(out) == {("NSE_INDEX|Nifty 50", "INDEX", "NIFTY 50", ""), ("NSE_EQ|INE062A01020", "CASH", "SBIN", ""),
+                        ("NSE_FO|55127", "FUT", "SBIN", "2027-01-25"), ("NSE_FO|54749", "FUT", "NIFTY", "2027-01-25")}
+
+
+class _FakeSocket:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, data, opcode=None):
+        self.sent.append(data)
+
+
+def test_icici_socketio_handshake_joins_and_quote_then_depth_ticks(monkeypatch):
+    import icici_recorder as ir
+
+    monkeypatch.setattr(ir.time, "sleep", lambda s: None)
+    rows = [("3045", "CASH", "SBIN", ""), ("55127", "FUT", "SBIN", "2027-01-25")]
+    feed, q = _feed_for(ir.FullDepthICICIFeed, rows, ir.BreezeClient("k", "U1", "S1"))
+    ws = _FakeSocket()
+    feed._subscribe(ws)
+    feed._on_text('0{"sid":"x","pingInterval":25000,"pingTimeout":20000}')
+    assert ws.sent[-1] == '40{"user": "U1", "token": "S1"}'
+    feed._on_text('40{"sid":"y"}')
+    joined = [t for s in ws.sent if s.startswith("42") for t in json.loads(s[2:])[1]]
+    assert sorted(joined) == ["4.1!3045", "4.1!55127", "4.2!3045", "4.2!55127"] and feed._opened.is_set()
+    feed._on_text("2")
+    assert ws.sent[-1] == "3"
+    quote = ["4.1!3045", 805.0, 810.5, 815.0, 799.0, 1.2, 810.45, 100, 810.55, 200, 7, 808.0, 123456, 700, 900, 1e8, "", 729.5, 891.55, 1798700000, 800.0]
+    feed._on_text("42" + json.dumps(["stock", quote]))
+    depth = ["4.2!3045", 1798700001, [[810.45 - i * 0.05, 100 + i, 3, "", 810.55 + i * 0.05, 200 + i, 4, ""] for i in range(5)]]
+    feed._on_text("42" + json.dumps(["stock", depth]))
+    fo = ["4.1!55127", 805.0, 811.0, 815.0, 799.0, 1.2, 810.9, 75, 811.1, 75, 75, 810.0, 5000, 40, 30000, 750, 20000, 1e7, "", 729.5, 891.55, 1798700000, 801.0]
+    feed._on_text("42" + json.dumps(["stock", fo]))
+    ticks = [e for e in _drain(q) if e["type"] == "TICK"]
+    assert [t["segment"] for t in ticks] == ["CASH", "CASH", "FUT"]
+    first, second, fut = ticks
+    assert (first["ltp"], first["cum_vol"], first["upper_circuit"], first["prev_close"]) == (810.5, 123456, 891.55, 800.0)
+    assert "_depth" not in first and second["_depth"]["bids"][0]["orders"] == 3
+    assert (second["ltp"], second["cum_vol"], second["best_ask"]) == (810.5, 123456, 810.55)  # quote values carried
+    assert (fut["oi"], fut["cum_vol"]) == (5000, 30000)
+
+
+def test_icici_rows_use_exchange_symbols_index_future_aliases_and_no_index(monkeypatch):
+    import icici_recorder as ir
+
+    master = {
+        "NSEScripMaster.txt": [["3045", "STABAN", "EQ", "STATE BANK", "SBIN"],
+                               ["9999", "OTHER", "BE", "X", "SBIN"]],
+        "FONSEScripMaster.txt": [["55127", "FUTSTK", "STABAN", "FUTURE", "25-Jan-2027", "0", "XX", "SBIN"],
+                                 ["54749", "FUTIDX", "NIFTY", "FUTURE", "25-Jan-2027", "0", "XX", "NIFTY 50"],
+                                 ["54746", "FUTIDX", "CNXBAN", "FUTURE", "25-Jan-2027", "0", "XX", "NIFTY BANK"],
+                                 ["3045", "FUTSTK", "CLASH", "FUTURE", "25-Jan-2027", "0", "XX", "CLASH"],
+                                 ["1", "OPTIDX", "NIFTY", "OPTION", "25-Jan-2027", "25000", "CE", "NIFTY 50"]],
+    }
+    monkeypatch.setattr(ir, "_master", lambda: master)
+    monkeypatch.setenv("INDEX_FUTURES", "NIFTY")
+    out = ir._fetch_rows(["SBIN", "CLASH"], dt.date(2026, 12, 31))
+    assert set(out) == {("3045", "CASH", "SBIN", ""), ("55127", "FUT", "SBIN", "2027-01-25"), ("54749", "FUT", "NIFTY", "2027-01-25")}
+    assert ir.api_session_from("https://x.example/cb?apisession=12345") == "12345"
