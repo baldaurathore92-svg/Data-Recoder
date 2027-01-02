@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
+import gzip
+import json
+import os
 import logging
 import math
 import ssl
@@ -37,6 +40,7 @@ from recorder_common import (
     generate_safe_totp,
     instrument_rows,
     extra_symbols,
+    index_futures,
     load_symbol_maps,
     recording_symbols,
     login,
@@ -98,6 +102,11 @@ ANGEL_SCRIP_URL = "https://margincalculator.angelbroking.com/OpenAPI_File/files/
 INDEX_SYMBOL = "NIFTY 50"
 INDEX_TOKEN = "99926000"  # Nifty 50 index token on Angel One (exchange NSE, instrument type AMXIDX)
 SCRIP_CACHE = BASE / "data" / "angel_scrip.db"
+# The recorder's own copy of the master rows it needs, kept after every good download. Used when the
+# download fails (it answered HTTP 403 for days at the end of December 2026), so a new trading day
+# can still start. Contracts keep their tokens until expiry, and expired ones are dropped by date.
+SCRIP_FALLBACK = BASE / "data" / "angel_scrip_master.json.gz"
+SCRIP_FALLBACK_MAX_AGE_DAYS = float(os.getenv("ANGEL_SCRIP_MAX_AGE_DAYS", "7"))
 
 
 def _fetch_scrips() -> list[dict]:
@@ -110,6 +119,45 @@ def _fetch_scrips() -> list[dict]:
     return rows
 
 
+def _recorder_row(r) -> bool:
+    """A master row the recorder can use: NSE equities and indices, NFO stock and index futures."""
+    seg, kind = r.get("exch_seg"), r.get("instrumenttype")
+    return (seg == "NSE" and (kind == "AMXIDX" or str(r.get("symbol", "")).endswith("-EQ"))) or (
+        seg == "NFO" and kind in ("FUTSTK", "FUTIDX")
+    )
+
+
+def _recorder_scrips(path=None) -> list[dict]:
+    """Master rows for the recorder: downloaded, else the last good copy (at most a week old).
+
+    A good download also refreshes the copy, written to a temporary file and renamed, so the copy is
+    always complete.
+    """
+    path = path or SCRIP_FALLBACK
+    try:
+        rows = [r for r in _fetch_scrips() if _recorder_row(r)]
+        if not rows:
+            raise RuntimeError("no NSE/NFO rows in the Angel One scrip master")
+    except Exception as exc:
+        try:
+            age_days = (time.time() - os.path.getmtime(path)) / 86400
+        except OSError:
+            raise RuntimeError(f"Angel One scrip master download failed and no copy at {path}: {exc}") from exc
+        if age_days > SCRIP_FALLBACK_MAX_AGE_DAYS:
+            raise RuntimeError(
+                f"Angel One scrip master download failed and the copy is {age_days:.1f} days old: {exc}"
+            ) from exc
+        print(f"[SCRIP] Angel One scrip master download failed ({exc}); using the copy from {age_days:.1f} days ago")
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            return json.load(f)
+    tmp = f"{path}.tmp"
+    os.makedirs(os.path.dirname(str(path)) or ".", exist_ok=True)
+    with gzip.open(tmp, "wt", encoding="utf-8") as f:
+        json.dump(rows, f)
+    os.replace(tmp, path)
+    return rows
+
+
 def _expiry(row) -> dt.date | None:
     """Contract expiry from the DDMONYYYY field of the scrip master (for example 30SEP2025), or None."""
     try:
@@ -119,9 +167,13 @@ def _expiry(row) -> dt.date | None:
 
 
 def _fetch_rows(symbols, today: dt.date) -> list[tuple]:
-    """(token, segment, symbol, expiry) rows: the index, NSE cash and one stock future per symbol."""
+    """(token, segment, symbol, expiry) rows: the index, NSE cash and one stock future per symbol.
+
+    Index futures named in INDEX_FUTURES are added in the FUT segment under the index name (as Kotak).
+    """
     want = set(symbols)
-    scrips = _fetch_scrips()
+    idx_want = set(index_futures())
+    scrips = _recorder_scrips()
     cash = {
         r["name"]: r["token"]
         for r in scrips
@@ -131,7 +183,9 @@ def _fetch_rows(symbols, today: dt.date) -> list[tuple]:
     def futures():
         by_sym: dict = {}
         for r in scrips:
-            if r.get("exch_seg") == "NFO" and r.get("instrumenttype") == "FUTSTK" and r.get("name") in want:
+            kind, name = r.get("instrumenttype"), r.get("name")
+            wanted = (kind == "FUTSTK" and name in want) or (kind == "FUTIDX" and name in idx_want)
+            if r.get("exch_seg") == "NFO" and wanted:
                 exp = _expiry(r)
                 if exp and r.get("token"):
                     by_sym.setdefault(r["name"], []).append((exp, r["token"]))

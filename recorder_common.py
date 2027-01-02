@@ -242,6 +242,26 @@ def extra_symbols() -> list[str]:
     return sorted(out)
 
 
+INDEX_FUTURE_NAMES = ("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50")
+
+
+def index_futures() -> list[str]:
+    """Index futures from INDEX_FUTURES (comma separated, e.g. NIFTY,BANKNIFTY), recorded in the FUT segment.
+
+    Only the NSE index futures in INDEX_FUTURE_NAMES are accepted; any other name stops the start, so a
+    typo is not silently ignored. Empty (the default) records no index futures.
+    """
+    out = set()
+    for part in os.getenv("INDEX_FUTURES", "").split(","):
+        name = part.strip().strip("\"'").upper()
+        if not name:
+            continue
+        if name not in INDEX_FUTURE_NAMES:
+            raise ValueError(f"INDEX_FUTURES: {name!r} is not one of {', '.join(INDEX_FUTURE_NAMES)}")
+        out.add(name)
+    return sorted(out)
+
+
 def recording_symbols(cache_path: str | os.PathLike | None = None) -> list[str]:
     """Nifty 200 plus EXTRA_SYMBOLS: the cash symbols (and their stock futures, if any) to record."""
     return sorted(set(load_nifty200_symbols(cache_path)) | set(extra_symbols()))
