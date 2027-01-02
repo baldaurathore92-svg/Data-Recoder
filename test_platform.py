@@ -7408,3 +7408,34 @@ def test_index_close_parser_reads_every_index():
     assert rows[-1] == ("2027-01-01", "India VIX", 13.365, 13.7325, 13.025, 13.28, -0.62, None, None, None, None, None)
     with pytest.raises(ValueError):
         eod_loader.parse_index_close(head + body, dt.date(2027, 1, 4))
+
+
+def test_recording_check_reports_volume_gaps_and_tick_steps(tmp_path):
+    import pyarrow as pa
+    import recording_check as rc
+
+    day, t0 = "2027-01-01", dt.datetime(2027, 1, 1, 9, 15, tzinfo=rc.IST).timestamp()
+    rows = []
+    for i in range(10):
+        rows.append({"minute_ts": t0 + 60 * i, "segment": "CASH", "symbol": "SBIN", "packet_count": 5, "observed_seconds": 60,
+                     "open": 800 + 0.05 * i, "high": 800.1 + 0.05 * i, "low": 800.0, "close": 800 + 0.05 * i,
+                     "volume_end": 1000 * (i + 1), "missing_data_flag": int(i == 3)})
+        rows.append({"minute_ts": t0 + 60 * i, "segment": "INDEX", "symbol": "NIFTY 50", "packet_count": 5, "observed_seconds": 60,
+                     "open": 25000, "high": 25000, "low": 25000, "close": 25000, "volume_end": 0, "missing_data_flag": 0})
+    pq.write_table(pa.Table.from_pylist(rows), tmp_path / f"kotak_full_{day}.summary_1m.parquet")
+    pq.write_table(pa.Table.from_pylist([{"id": 1, "ts": t0, "event_type": "DISCONNECT", "gap_sec": None, "message": None},
+                                         {"id": 2, "ts": t0 + 9, "event_type": "RECONNECT", "gap_sec": 9.0, "message": None}]),
+                   tmp_path / f"kotak_full_{day}.feed_events.parquet")
+    pq.write_table(pa.Table.from_pylist([{"started_ts": t0 - 900, "tick_count": 20}]), tmp_path / f"kotak_full_{day}.session_meta.parquet")
+    eod = sqlite3.connect(":memory:")
+    eod.execute("CREATE TABLE eod_bhavcopy (trade_date TEXT, symbol TEXT, series TEXT, tot_vol INTEGER)")
+    eod.execute("INSERT INTO eod_bhavcopy VALUES (?, 'SBIN', 'EQ', 12500)", (day,))
+    eod.execute("CREATE TABLE week52 (trade_date TEXT, symbol TEXT, series TEXT, high REAL, low REAL)")
+    eod.execute("INSERT INTO week52 VALUES (?, 'SBIN', 'EQ', 805, 600)", (day,))
+    assert rc.recorded_days(tmp_path) == [day]
+    r = rc.check_day(tmp_path, day, eod)
+    assert (r["started"], r["first_minute"], r["disconnects"], r["gap_sec"]) == ("09:00", "09:15", 1, 9.0)
+    assert r["missing_minutes_pct"] == {"CASH": 10.0, "INDEX": 0.0}
+    assert r["volume"]["median_pct"] == 80.0 and r["volume"]["below_95_pct"] == 1
+    assert r["near_52w"] == ["SBIN high"]
+    assert r["tick_steps"] == {"CASH 500-1000": {"0.05": 1}}

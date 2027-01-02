@@ -176,6 +176,7 @@ requirements.txt     hash-locked dependency tree
 recorder_common.py   recorders का साझा हिस्सा: settings, login safety, symbol list, feed base class, run loop
 kotak_recorder.py    Kotak Neo: login, scrip master, socket और packet parsing
 kotak_preopen.py     Kotak pre-open (09:00-09:15) अलग file में, अपने login से
+recording_check.py   recordings की जाँच: volume बनाम bhavcopy, gaps, tick size, 52-week high/low (read-only)
 macro_events.csv     RBI MPC, Union Budget, FOMC, US/India CPI, India GDP की तारीख़ें (IST), official source के साथ
 angel_recorder.py    Angel One: login, scrip master, socket और packet parsing
 openalgo.py          OpenAlgo recorder
